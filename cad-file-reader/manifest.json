@@ -1,6 +1,6 @@
 {
   "name": "cad-file-reader",
-  "version": "0.54.0",
+  "version": "0.54.1",
   "description": "CAD/DWG/DXF/PDF 图纸识图与证据提取：图上有什么、在哪、可不可信；只识图不算量。覆盖土方/测绘/新能源/楼层表/施工段/图纸卫生/炸块供数。触发词：识图、图纸识读、算量前识图、土方、测绘、DWG。",
   "author": "lis",
   "license": "CC-BY-NC-SA-4.0",

@@ -1,51 +1,62 @@
 # Changelog
 
-## 0.54.0 · 2026-11-29 · Windows 体验进发布包：自动补依赖 + 轻量包带 .cmd
+## 0.54.1 · 2026-11-29 · 仅同步包内说明（无代码变更）
+
+0.54.0 首次发布时，包内 `CHANGELOG.md` 写的还是早期方案（"轻量包保留 18 个 `.cmd`"），
+与最终实现不符——实测 SkillHub 对 `.cmd` / `.bat` 都返回 400，轻量包实际是 0 个 `.cmd`，
+Windows 入口改为 `run_cad.py` 自动补依赖 + 本地生成启动器。本版把包内说明改回事实，
+代码与 0.54.0 完全一致。
+
+## 0.54.0 · 2026-11-29 · Windows 体验：自动补依赖 + 本地生成启动器
 
 0.53.0 把 Windows 启动器做齐了，但 **SkillHub 轻量包里一个 `.cmd` 都没有**：文档写着
-"Windows 用 `.cmd`"，用户装下来只见 `.sh`。这条不补，前面的工作等于没发布。
+"Windows 用 `.cmd`"，用户装下来只见 `.sh`。
 
-### 1. 轻量包按需保留 Windows 入口（18 个 `.cmd`）
+### 1. 先撞上平台规则：SkillHub 拒收批处理文件
 
-SkillHub 对 zip 条目数硬卡 200，63 个 `.cmd` 全塞进去会到 243 条。做法不是砍功能，而是
-**只带文档正文点到名的 + 缺了就跑不起来的**：
+实测 `skillhub publish` 对 `scripts/run_cad.cmd` 返回 400「不允许的文件类型」，换成 `.bat`
+同样被拒。所以上一版剥掉 `.cmd` 不是疏忽，是绕不过的限制；但**把 Windows 入口一起剥掉是错的**。
+真正的解法是让 Windows 不依赖批处理文件也能跑通。
 
-- 自举链：`run_cad` `ensure_runtime` `install_vendor` `setup` `deps_check`
-- 文档引用：`convert_dwg` `read_cad` `cad_scan` `cad_validate` `cad_floor_table` `cad_batch`
-- 验证与交付：`demo` `doctor` `self_test` `run_preflight` `cad_interpret` `cad_digest` `cad_measure`
-
-其余子命令统一走 `scripts\run_cad.cmd <名>`（它按名字分发 `scripts/<名>.py`）。
-构建器落到 `tools/build_skillhub_pack.py`，超 200 条直接 exit 1，不再靠临时脚本口算。
-结果：197 条（18 `.cmd` + 4 `.sh`），文档里 `.sh` 引用 0 处残留，`.cmd` 引用 12 个全部命中实物。
-
-### 2. 自动补齐依赖下沉到 run_cad.py（一处生效，三平台都管）
+### 2. 依赖自动补齐下沉到 run_cad.py（一处生效，三平台都管）
 
 原先只有 `run_cad.sh` 调 `ensure_runtime.sh`，但没人直接用它——大家敲的是 `cad_scan.sh`，
 而薄转发 `.sh` 是 `exec python3 run_cad.py cad_scan`，**绕过了 run_cad.sh**；
 `pyboot.bootstrap` 又只校验不安装。所以 macOS / Windows 都是"缺依赖就 exit 3，让人自己去找命令"。
 
-现在 `run_cad.py` 在 bootstrap 失败时自行调 `ensure_runtime.{sh,cmd}` 补齐再重试一次：
+现在 `run_cad.py` 在 bootstrap 失败时自行调 `ensure_runtime.{sh,cmd}` 补齐再重试：
 
 - 首次运行打一行「正在自动补齐…」，之后静默；
 - `CAD_AUTO_SETUP=0` 关闭；关闭或补装失败时原样打出完整指引；
 - 指引文案同步改写：不再提包里没有的 `setup_windows.ps1`，改指向 `install_vendor.cmd`。
 
-### 3. vendor 就绪判据改看 `_core*.pyd`（真 bug）
+### 3. 启动器生成器支持没有 `.sh` 的包
+
+轻量包只留纯 Python，一个 `.sh` 都没有，原生成器只能产出 4 个空壳。现在命令名从
+`scripts/<名>.py` 反推，黑名单与 `run_cad.py` 共用一份，Windows 用户装完跑一次
+`py -3 tools\gen_windows_launchers.py` 就得到全部 73 个 `.cmd`。
+
+顺带补齐此前漏掉的 10 个 py-only 命令（`cad_deep_geometry`、`drawing_relation`、
+`drawing_source`、`generate_sample`、`project_aggregate`、`qto_p1_link`、`qto_project`、
+`qty_prepare`、`rebar_grade`、`setup_win`）——它们本来就在 `run_cad.py --list` 里，
+只是没有独立启动器。完整包由 63 个 `.cmd` 变成 73 个。
+
+### 4. vendor 就绪判据改看 `_core*.pyd`（真 bug）
 
 `install_vendor.cmd` / `ensure_runtime.cmd` 原先只查 `vendor\ezdwg\__init__.py`。
 macOS 完整包里这个文件也在，于是 Windows 用户拷包后被判"已安装"，一跑就
 `ImportError: DLL load failed`。改为检测本平台原生扩展 `ezdwg\*_core*.pyd`，装完顺手清掉
 从 macOS 带来的 `_core*.so`（Windows 永远加载不了它）。
 
-### 4. 其余修正
+### 5. 其余修正
 
-- `run_preflight.cmd`：轻量包没有 `scripts\tests`，原来硬跑 `unittest discover` 必失败；
-  改为目录存在跑单测、不存在走 `self_test.py`（与 `.sh` 版同口径）。
-- 所有 `.cmd` 括号块内的 `1>&2` 转义成 `1^>^&2`。不转义时 cmd 会把 `&` 当命令分隔符，
-  报错信息被切成两条命令。
+- 新增 `docs/windows-quickstart.md`：三步走、为什么必须按本机重装 vendor、排障顺序、常见问题。
+- `run_preflight.cmd`：轻量包没有 `scripts\tests`，改为目录存在跑单测、不存在走 `self_test.py`。
+- 所有 `.cmd` 括号块内的 `1>&2` 转义成 `1^>^&2`。不转义时 cmd 会把 `&` 当命令分隔符。
 - 文档口径统一：`SKILL.md` / `README.md` / `README.en.md` / `CAPABILITIES.md` /
   `references/on-demand.md` / `docs/bus-integration.md` / `NOTICE.md` 从
-  「Windows 首次必须先跑 install_vendor」改为「首次运行自动装，失败再手动」。
+  「Windows 首次必须先跑 install_vendor」改为「首次运行自动装，失败再手动」，
+  并说明 SkillHub 包不含 `.cmd` 的原因与替代路径。
 
 ## 0.53.0 · 2026-11-29 · 按三份审查（瘦身师 / 架构师 / ponytail）逐级清理
 
