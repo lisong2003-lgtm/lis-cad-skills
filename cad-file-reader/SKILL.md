@@ -2,13 +2,14 @@
 name: cad-file-reader
 slug: cad-file-reader
 displayName: CAD 图纸识图与证据提取
-version: 0.54.1
+version: 0.54.3
 license: CC-BY-NC-SA-4.0
 author: lis
 i18n: true
 locale: zh-CN
 locales: [zh-CN, en-US]
-description: "CAD/DWG/DXF/PDF 图纸识图与证据提取：图上有什么、在哪、可不可信；只识图不算量。覆盖土方/测绘/新能源/楼层表/施工段/图纸卫生/炸块供数。触发词：识图、图纸识读、算量前识图、土方、测绘、DWG。"
+description: "CAD/DWG/DXF/PDF 图纸识图与证据提取：图上有什么、在哪、可不可信；只识图不算量。新增覆盖土方/测绘/新能源/楼层表/施工段/图纸卫生/炸块供数。触发词：识图、图纸识读、算量前识图、土方、测绘、DWG。"
+summary: "CAD/DWG/DXF/PDF 图纸识图与证据提取：图上有什么、在哪、可不可信；只识图不算量。新增覆盖土方/测绘/新能源/楼层表/施工段/图纸卫生/炸块供数。触发词：识图、图纸识读、算量前识图、土方、测绘、DWG。"
 ---
 
 # CAD 图纸识图与证据提取（cad-file-reader）
