@@ -2,7 +2,7 @@
 name: tufang-suanliang
 slug: tufang-suanliang
 displayName: 土方算量 · 原地面建模与挖填量
-version: 0.15.1
+version: 0.15.2
 platforms: [macos, windows, linux]
 author: lis
 license: CC-BY-NC-SA-4.0
