@@ -2,7 +2,7 @@
 name: tufang-suanliang
 slug: tufang-suanliang
 displayName: 土方算量 · 原地面建模与挖填量
-version: 0.15.0
+version: 0.15.1
 platforms: [macos, windows, linux]
 author: lis
 license: CC-BY-NC-SA-4.0
@@ -18,7 +18,7 @@ locales: [zh-CN, en-US]
 
 土方横跨土建、市政、园林、新能源、水利——但这只是**项目类型**的差别，不是算量口径的差别。真正决定怎么算的只有几何形态：**面（场平）、线（沟槽）、点（基坑）**，三种形态覆盖全部专业与全部工程类型，公式只有三套，没有第四套。按项目类型分类会无限膨胀（光伏、储能、风电、充电桩列不完），按几何形态分类只有三种。
 
-土方真正的难点也不在专业规则，而在**原地面从哪来**——设计图纸给不出原始地貌。原地面只有三条路：**实测点**（唯一可作正式量）、**地勘孔口标高**（拟合趋势面，概算）、**全场单一标高假定**（概算，即广联达「现状标高」口径，强制 D 档）。
+土方真正的难点也不在专业规则，而在**原地面从哪来**——设计图纸给不出原始地貌。原地面只有三条路：**实测点**（唯一可作正式量）、**地勘孔口标高**（拟合趋势面，概算）、**全场单一标高假定**（概算，即部分土方软件的「现状标高」口径，强制 D 档）。
 
 ## 识图契约红线（硬规则，禁止绕行）
 
@@ -68,7 +68,7 @@ python3 scripts/earthwork_contract.py build \
 python3 scripts/volume_calc.py site --contract 土方契约.json \
   --design-flat 49.20 --with-strata --out 结果.json
 
-# 3b 只有全场一个现状标高时（广联达「现状标高」口径，强制 D 档概算）
+# 3b 只有全场一个现状标高时（土方软件「现状标高」口径，强制 D 档概算）
 python3 scripts/volume_calc.py site --contract 土方契约.json --boundary 场地.json \
   --existing-elev 22.82 --design-flat 23.20 --out 场平.json
 
@@ -116,8 +116,8 @@ python3 scripts/state_convert.py --value 1000 --from 夯实后 --to 天然密实
 python3 scripts/volume_calc.py ledger --items 台账清单.json \
   --out 台账.json --md 台账.md --xlsx 台账.xlsx
 
-# 10 对量：读广联达导出表，逐部位比差 + 复算明细公式
-python3 scripts/glodon_compare.py --xlsx 土方工程.xlsx --ledger 台账.json \
+# 10 对量：读第三方软件导出表，逐部位比差 + 复算明细公式
+python3 scripts/xlsx_compare.py --xlsx 土方工程.xlsx --ledger 台账.json \
   --out 对量.json --md 对量.md --xlsx-out 对量表.xlsx
 
 # 11 清单规则库：按版本查编码与计量规则（编码是法源，不凭记忆）
@@ -226,12 +226,12 @@ python3 scripts/volume_calc.py rules --item 整理绿化用地
 - **余方弃置＝施工挖方 − 该部位场内可利用回填（天然密实）**：外购材料不抵扣挖方；跨部位缺土在总量层判定，补不上就阻断。
 - **闭合校验恒成立**：`施工挖方 − 回填 − 余方 = 0`，不为 0 说明有外购或跨部位调土，须在备注里写清。
 
-## 对量（读广联达导出表）
+## 对量（读第三方软件导出表）
 
-广联达的土方表不是清单格式：汇总页是「部位横排、挖方/填方/余方弃置竖列」的转置矩阵，明细页是每组一段参数（下长、下宽、图纸高度、设计标高、现状标高、上宽、上口长、体积、回填方）。`glodon_compare.py` 直接读 xlsx，做三层核对，**只报事实与差额，不改对方数**。
+第三方土方软件的表不是清单格式：汇总页是「部位横排、挖方/填方/余方弃置竖列」的转置矩阵，明细页是每组一段参数（下长、下宽、图纸高度、设计标高、现状标高、上宽、上口长、体积、回填方）。`xlsx_compare.py` 直接读 xlsx，做三层核对，**只报事实与差额，不改对方数**。
 
 ```bash
-python3 scripts/glodon_compare.py --xlsx 土方工程.xlsx --ledger 台账.json \
+python3 scripts/xlsx_compare.py --xlsx 土方工程.xlsx --ledger 台账.json \
   --out 对量.json --md 对量.md --xlsx-out 对量表.xlsx
 ```
 
@@ -243,11 +243,11 @@ python3 scripts/glodon_compare.py --xlsx 土方工程.xlsx --ledger 台账.json 
 - **逐部位对量**：与 `earthwork-ledger/v1` 按名称匹配；名称相近但范围不同的（对方把三段电缆沟合成「电缆沟」，我方只算一段）不判错，另列「范围待确认」。
 - **表外补充量**：抓「厂区内填土」块与「挖方-填方」平衡行。余方弃置常未扣这部分，实际外运被高估。
 
-口径：广联达的挖方含放坡与工作面，对应我方**施工量**，默认 `--basis construct`；若对方按清单口径算，改 `--basis bill`。
+口径：对方的挖方含放坡与工作面，对应我方**施工量**，默认 `--basis construct`；若对方按清单口径算，改 `--basis bill`。
 
 ## 输出与边界
 
-输出：`earthwork-contract.json`（输入契约）、`quantity-result.json` / `earthwork-backfill/v1`（量）、计算书 `.md`、`earthwork-ledger/v1`（部位台账）、`glodon-compare/v1`（对量报告）。
+输出：`earthwork-contract.json`（输入契约）、`quantity-result.json` / `earthwork-backfill/v1`（量）、计算书 `.md`、`earthwork-ledger/v1`（部位台账）、`xlsx-compare/v1`（对量报告）。
 
 - 所有量带档位标签与误差带；精算量、概算量、假定项三列分开，不合并。
 - 计算书须能倒推：方法、控制点、系数来源、口径依据、证据出处。

@@ -279,8 +279,8 @@ def _make_table_png(path: Path) -> bool:
     return True
 
 
-def make_glodon_fixture(path: Path) -> None:
-    """造一张仿广联达土方的表，故意埋两处毛病：
+def make_compare_fixture(path: Path) -> None:
+    """造一张仿第三方软件土方的表，故意埋两处毛病：
 
     1. 明细页 I 列上口长写成 `下长 − 2k·深`（符号反了，上口反而变小）；
     2. 汇总页「甲基坑」用常数 8.5×2，不引用明细页，与明细复算对不上。
@@ -1070,7 +1070,7 @@ def main() -> int:
               any("沟槽模式不做水上/水下分档" in w for w in tj["warnings"]), True)
 
         print()
-        print("— 单一现状标高（广联达「现状标高」常量口径）")
+        print("— 单一现状标高（土方软件「现状标高」常量口径）")
         flat_ct = tmp / "flat_contract.json"
         flat_ct.write_text(json.dumps({
             "spec": "earthwork-contract/v1",
@@ -1192,10 +1192,10 @@ def main() -> int:
 
         print()
         print("-" * 68)
-        print("广联达表对量：造一张带符号错误的表，看能不能抓出来")
+        print("第三方表对量：造一张带符号错误的表，看能不能抓出来")
 
-        xlsx = tmp / "glodon.xlsx"
-        make_glodon_fixture(xlsx)
+        xlsx = tmp / "thirdparty.xlsx"
+        make_compare_fixture(xlsx)
         led = tmp / "ledger_for_cmp.json"
         led.write_text(json.dumps({"spec": "earthwork-ledger/v1", "rows": [
             {"code": "A-01", "name": "甲基坑", "form": "点", "bill": 18.0,
@@ -1204,7 +1204,7 @@ def main() -> int:
         ], "totals": {"bill": 18.0, "construct": 20.0, "backfill_natural": 5.0,
                       "spoil": 15.0}}, ensure_ascii=False), encoding="utf-8")
         cmp_out = tmp / "cmp.json"
-        r = run([str(SCRIPTS / "glodon_compare.py"), "--xlsx", str(xlsx),
+        r = run([str(SCRIPTS / "xlsx_compare.py"), "--xlsx", str(xlsx),
                  "--ledger", str(led), "--out", str(cmp_out),
                  "--md", str(tmp / "cmp.md"), "--xlsx-out", str(tmp / "cmp.xlsx")])
         check("对量脚本正常退出", r.returncode, 0)
@@ -1239,7 +1239,7 @@ def main() -> int:
         ws["A3"], ws["B3"] = "挖方", "=1+2"
         ws["A4"], ws["B4"] = "填方", "=1+1"
         nc.save(str(tmp / "nocache.xlsx"))
-        r = run([str(SCRIPTS / "glodon_compare.py"), "--xlsx", str(tmp / "nocache.xlsx"),
+        r = run([str(SCRIPTS / "xlsx_compare.py"), "--xlsx", str(tmp / "nocache.xlsx"),
                  "--ledger", str(led)])
         check("无缓存值退出 24，不猜数字", r.returncode, 24)
 

@@ -6,7 +6,7 @@ Design drawings do not provide the original topography. This skill therefore acc
 
 ## Status
 
-**v0.15.0 triangulates 100k points in 6.5 s within 150 MB and uses a relative error bound for the in-circle test (near-duplicate points, tight clusters and kilometre-scale survey coordinates no longer open gaps), and also reads scans locally (offline OCR, results always marked degraded), reads a geotechnical report straight into borehole data, and ships four working quantity paths, a versioned clause library, one shared three-mode wall model for pits and trenches, four existing-ground tiers including a fitted trend plane, exact zero-line cut/fill splitting, a part ledger, and a reconciliation reader for third-party workbooks**: full-site surface difference (TIN / grid / trend plane / single assumed elevation), pit volumes as vertical wall / single-slope frustum / benched slope with `count` batching, cross-section method for linear works with the same wall modes plus manhole de-duplication and **above-water / underwater / dredging tiering**, and backfill in four forms. Bill quantity always uses the cushion footprint; construction quantity uses the excavated footprint, so working space never leaks into the bill. Water-conservancy unit rates still require project confirmation.
+**v0.15.1 triangulates 100k points in 6.5 s within 150 MB and uses a relative error bound for the in-circle test (near-duplicate points, tight clusters and kilometre-scale survey coordinates no longer open gaps), and also reads scans locally (offline OCR, results always marked degraded), reads a geotechnical report straight into borehole data, and ships four working quantity paths, a versioned clause library, one shared three-mode wall model for pits and trenches, four existing-ground tiers including a fitted trend plane, exact zero-line cut/fill splitting, a part ledger, and a reconciliation reader for third-party workbooks**: full-site surface difference (TIN / grid / trend plane / single assumed elevation), pit volumes as vertical wall / single-slope frustum / benched slope with `count` batching, cross-section method for linear works with the same wall modes plus manhole de-duplication and **above-water / underwater / dredging tiering**, and backfill in four forms. Bill quantity always uses the cushion footprint; construction quantity uses the excavated footprint, so working space never leaks into the bill. Water-conservancy unit rates still require project confirmation.
 
 ```bash
 # geotechnical report -> boreholes (collar elevation, strata, groundwater); xlsx/docx/pdf/csv/txt/image
@@ -39,8 +39,8 @@ python3 scripts/volume_calc.py report --result backfill-result.json --out report
 python3 scripts/volume_calc.py ledger --items ledger.json \
   --out ledger-result.json --md ledger.md --xlsx ledger.xlsx
 
-# reconcile against a third-party (Glodon) workbook
-python3 scripts/glodon_compare.py --xlsx earthwork.xlsx --ledger ledger-result.json \
+# reconcile against a third-party workbook
+python3 scripts/xlsx_compare.py --xlsx earthwork.xlsx --ledger ledger-result.json \
   --out diff.json --md diff.md --xlsx-out diff.xlsx
 
 # clause library: look up codes by standard version, never from memory

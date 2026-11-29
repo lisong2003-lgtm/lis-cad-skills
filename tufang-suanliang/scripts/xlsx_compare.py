@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""广联达土方表对量：读导出 xlsx，与我方部位台账逐部位比差，并复算明细公式。
+"""第三方土方软件表对量：读导出 xlsx，与我方部位台账逐部位比差，并复算明细公式。
 
 为什么单独成一个脚本：Excel 是外部格式，落地口径、放坡系数、结构占体积的算法
 与我们的内核不同。这里不做换算，只做四件事——
@@ -190,7 +190,7 @@ def find_summary_sheet(wbf, wbv) -> str:
 def parse_summary(ws_v, ws_f) -> dict:
     """解析汇总页，两种版式都吃。
 
-    转置式（广联达土方常见）：一行「部位」横排各部位，下面「挖方/填方/余方弃置」成行。
+    转置式（土方软件常见）：一行「部位」横排各部位，下面「挖方/填方/余方弃置」成行。
     该表头常跨两行——第一行是「部位 / 工程量(m³)」，第二行才是部位名，所以名称行要在
     「部位」所在行及其后两行里，选「文本型单元格」最多的那一行（数值行不能当表头）。
     列表式：一列「部位」，旁边各指标成列。
@@ -624,7 +624,7 @@ def _sum_matched(rows, key) -> float | None:
 
 def render_md(result: dict) -> str:
     meta, cmp = result["meta"], result["compare"]
-    L = ["# 广联达土方表对量报告", ""]
+    L = ["# 第三方土方表对量报告", ""]
     L += [f"- 源表：`{meta['source']}`  ",
           f"- 汇总页：`{meta['sheet']}`（{meta['layout']}）  ",
           f"- 我方台账：`{meta['ledger']}`  ",
@@ -634,7 +634,7 @@ def render_md(result: dict) -> str:
     t = result["delta"]
     L += ["## 一、差异总览", "",
           "「同部位小计」只统计两边都有的部位，用来判断算法差；总表口径含各自独有部位。", "",
-          "| 项目 | 广联达 | 我方 | 差额 | 相对差 |",
+          "| 项目 | 对方 | 我方 | 差额 | 相对差 |",
           "|---|---:|---:|---:|---:|"]
     for key, cn in (("cut", "挖方"), ("fill", "填方"), ("spoil", "余方弃置")):
         b, m = t[key]["book"], t[key]["mine"]
@@ -644,7 +644,7 @@ def render_md(result: dict) -> str:
     L.append("")
     if t.get("mid"):
         L += ["**同部位小计**（配对成功部分的双方合计，可直接比）：", "",
-              "| 项目 | 广联达 | 我方 | 差额 | 相对差 |", "|---|---:|---:|---:|---:|"]
+              "| 项目 | 对方 | 我方 | 差额 | 相对差 |", "|---|---:|---:|---:|---:|"]
         for key, cn in (("cut", "挖方"), ("fill", "填方"), ("spoil", "余方弃置")):
             b, m = t["mid"][key]["book"], t["mid"][key]["mine"]
             L.append(f"| {cn} | {fmt(b)} | {fmt(m)} | "
@@ -653,8 +653,8 @@ def render_md(result: dict) -> str:
         L.append("")
 
     L += ["## 二、逐部位对量", "",
-          "| 部位 | 编号 | 广联达挖方 | 我方施工量 | 差额 | 相对差 | "
-          "广联达填方 | 我方回填 | 广联达余方 | 我方余方 | 判定 |",
+          "| 部位 | 编号 | 对方挖方 | 我方施工量 | 差额 | 相对差 | "
+          "对方填方 | 我方回填 | 对方余方 | 我方余方 | 判定 |",
           "|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---|"]
     for r in cmp["pairs"]:
         L.append(f"| {r['name']} | {r.get('code') or '—'} | {fmt(r['book_cut'])} | "
@@ -750,8 +750,8 @@ def render_xlsx(path: Path, result: dict) -> bool:
     wb = Workbook()
     ws = wb.active
     ws.title = "对量差异"
-    cols = ["部位", "编号", "广联达挖方", "我方施工量", "差额", "相对差",
-            "广联达填方", "我方回填", "广联达余方", "我方余方", "判定"]
+    cols = ["部位", "编号", "对方挖方", "我方施工量", "差额", "相对差",
+            "对方填方", "我方回填", "对方余方", "我方余方", "判定"]
     headrow(ws, cols)
 
     def put(ws, r):
@@ -847,8 +847,8 @@ def render_xlsx(path: Path, result: dict) -> bool:
 
 
 def main() -> int:
-    ap = argparse.ArgumentParser(description="广联达土方表对量")
-    ap.add_argument("--xlsx", required=True, help="广联达导出的 xlsx")
+    ap = argparse.ArgumentParser(description="第三方土方表对量")
+    ap.add_argument("--xlsx", required=True, help="第三方土方软件导出的 xlsx")
     ap.add_argument("--ledger", required=True, help="我方台账结果 earthwork-ledger/v1")
     ap.add_argument("--out", default=None, help="结果 json")
     ap.add_argument("--md", default=None, help="报告 md")
@@ -976,7 +976,7 @@ def main() -> int:
 
     now = datetime.now().astimezone().isoformat(timespec="seconds")
     result = {
-        "spec": "glodon-compare/v1", "generated_at": now,
+        "spec": "xlsx-compare/v1", "generated_at": now,
         "meta": {"source": Path(args.xlsx).name, "sheet": sheet,
                  "layout": summary["layout"], "ledger": Path(args.ledger).name,
                  "k": k, "k_source": "given" if args.k is not None else "inferred_from_sheet",
@@ -1006,7 +1006,7 @@ def main() -> int:
           f"{'（坡率取自表内反解）' if args.k is None and args.support != 'vertical' else ''}")
     for key, cn in (("cut", "挖方"), ("fill", "填方"), ("spoil", "余方弃置")):
         b, m = delta[key]["book"], delta[key]["mine"]
-        print(f"  {cn}: 广联达 {fmt(b)} / 我方 {fmt(m)} / "
+        print(f"  {cn}: 对方 {fmt(b)} / 我方 {fmt(m)} / "
               f"差 {fmt(None if b is None or m is None else b - m)}")
     print(f"  对量：{len(cmp['pairs'])} 配对，范围待确认 {len(cmp['weak'])}，"
           f"表内独有 {len(cmp['only_book'])}，台账独有 {len(cmp['only_ledger'])}")

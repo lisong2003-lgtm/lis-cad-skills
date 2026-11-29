@@ -1587,7 +1587,7 @@ def cmd_site(args) -> int:
         pts = [{"x": x, "y": y, "z": float(args.existing_elev)} for x, y in boundary]
         assumption = (
             f"原地面按单一标高 {args.existing_elev} m 假定（全场水平），不含地形起伏；"
-            "与广联达「现状标高」常量口径一致，只能出概算"
+            "与常用土方软件的「现状标高」常量口径一致，只能出概算"
         )
     else:
         survey = contract.get("survey") or {}
@@ -2920,7 +2920,7 @@ def render_backfill_report(res: dict, contract: dict) -> list[str]:
 # ---------------- 部位台账（ledger） ----------------
 #
 # 为什么单独一层：site/pit/section/backfill 各自出量，而工程上对量的单位是「部位」。
-# 广联达一类软件最后也是按部位汇总成 挖方／填方／余方弃置 的台账。
+# 商业土方软件最后也是按部位汇总成 挖方／填方／余方弃置 的台账。
 # 这一层只做归集与校验，不重算任何几何——量的来源永远是上面四条链路的结果文件。
 
 LEDGER_SPEC = "earthwork-ledger/v1"
@@ -3924,7 +3924,7 @@ def main() -> int:
         "--existing-elev",
         type=float,
         default=None,
-        help="全场单一现状标高(m)（广联达「现状标高」口径）；给此项须同时给 --boundary，"
+        help="全场单一现状标高(m)（部分土方软件的「现状标高」口径）；给此项须同时给 --boundary，"
         "强制 D 档概算，final_quantity=false",
     )
     s.add_argument(

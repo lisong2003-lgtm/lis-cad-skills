@@ -1,7 +1,7 @@
 # tufang-suanliang 依赖声明
 #
 # 算量内核（volume_calc / earthwork_contract / survey_ingest / balance_plan /
-# state_convert / glodon_compare）**只用 Python 3.10+ 标准库**，无第三方依赖，
+# state_convert / xlsx_compare）**只用 Python 3.10+ 标准库**，无第三方依赖，
 # 装在任何有 python3 的机器上都能跑。
 #
 # 唯一可选依赖：部位台账与对量表要出 .xlsx 时需要 openpyxl。
