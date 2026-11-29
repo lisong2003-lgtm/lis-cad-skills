@@ -40,7 +40,11 @@ description: "CAD/DWG/DXF/PDF 图纸识图与证据提取：图上有什么、�
 公司网络拦 pip、或要离线部署时，手动跑 `scripts\install_vendor.cmd`（macOS/Linux 用 `scripts/install_vendor.sh`），
 再跑 `deps_check` 确认 `vendor` 与 `可导入` 两列都是 `ok`。要禁用自动安装：`CAD_AUTO_SETUP=0`。
 
-Windows 上常用命令在包里都有独立 `.cmd`；其余子命令统一从 `scripts\run_cad.cmd <名>` 进（它按名字分发 `scripts/<名>.py`）。
+**SkillHub 轻量包不带 `.cmd`**：该平台按扩展名拒收批处理文件（`.cmd` / `.bat` 都返回
+「不允许的文件类型」400）。Windows 上有两条路，都不影响功能——直接
+`py -3 scripts\run_cad.py <名>`；或者跑一次 `py -3 tools\gen_windows_launchers.py`
+在本地生成全部 73 个 `.cmd`（生成器认 `.py` 来源，不需要 `.sh`）。
+GitHub 与本地的完整包已预生成这些 `.cmd`。详见 `docs/windows-quickstart.md`。
 平台矩阵与排障细节见 `references/on-demand.md`「跨平台与安装」。
 
 ### 供数口径速记

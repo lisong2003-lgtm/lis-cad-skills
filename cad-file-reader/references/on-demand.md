@@ -152,6 +152,8 @@ scripts\deps_check.cmd         :: 确认 vendor 与"可导入"两列都是 ok
 set CAD_AUTO_SETUP=0           :: 关闭自动安装；关掉后会直接报错并给出指引
 ```
 
+上表的 `.cmd` 只存在于完整包。**SkillHub 轻量包不含任何 `.cmd`**（平台按扩展名拒收批处理文件），Windows 用 `py -3 scripts\run_cad.py <名>`，或跑一次 `py -3 tools\gen_windows_launchers.py` 在本地生成全部 73 个，详见 `docs/windows-quickstart.md`。
+
 排查顺序：`scripts\doctor.cmd`（环境体检）→ `scripts\deps_check.cmd`（依赖两列对照）→ `scripts\demo.cmd`（跑通样例）。
 
 > `.cmd` 由 `tools/gen_windows_launchers.py` 从 `.sh` 生成，**不要手改**；新增命令只加 `.sh`，然后 `python3 tools/gen_windows_launchers.py` 重生成，`--check` 用于确认没有漏。

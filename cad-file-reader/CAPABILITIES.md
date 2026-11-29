@@ -2,9 +2,10 @@
 
 > 完整命令与专业路由见 `pack-index.md`；本文件只列“能做什么 / 不能做什么 / 边界”。
 > 所有输出固定 `final_quantity=false`，本技能只做识图、证据、语义/拓扑/变化候选和测量候选。
-> 文中命令省略平台后缀：macOS/Linux 用 `.sh`，Windows 用 `.cmd`（63 个命令一一对应，
-> 由 `tools/gen_windows_launchers.py` 从 `.sh` 生成）。轻量包只带常用命令的独立 `.cmd`，
-> 其余子命令走 `scripts\run_cad.cmd <名>`。
+> 文中命令省略平台后缀：macOS/Linux 用 `.sh`，Windows 用 `.cmd`（73 个命令一一对应，
+> 由 `tools/gen_windows_launchers.py` 从 `.sh`/`.py` 生成）。**SkillHub 轻量包不含 `.cmd`**
+> （平台拒收批处理文件），Windows 改用 `py -3 scripts\run_cad.py <名>`，或本地生成后再用，
+> 见 `docs/windows-quickstart.md`。
 > **首次运行自动装 vendor**，不需要先手工跑安装脚本；`ezdwg` 的原生扩展按平台编译，
 > 跨平台拷包会报 `DLL load failed`，自动安装会按本机重装 `.pyd`。
 

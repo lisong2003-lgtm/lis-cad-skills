@@ -41,23 +41,19 @@ DEFAULT_OUT = Path("/tmp/cad-file-reader-lite")
 DEFAULT_ZIP = Path("/tmp/cad-file-reader-skillhub.zip")
 MAX_ENTRIES = 200
 
-# Windows 启动器白名单：文档正文点到名的，加上"没有它就跑不起来"的。
-# 其余子命令一律走 run_cad.cmd（它按名字分发 scripts/<名>.py）。
-WINDOWS_LAUNCHERS = {
-    # 自举链：缺一个，Windows 首次运行就断
-    "run_cad", "ensure_runtime", "install_vendor", "setup", "deps_check",
-    # 文档明确引用的命令
-    "convert_dwg", "read_cad", "cad_scan", "cad_validate", "cad_floor_table",
-    "cad_batch",
-    # 验证与交付主线
-    "demo", "doctor", "self_test", "run_preflight", "cad_interpret",
-    "cad_digest", "cad_measure",
-}
+# Windows 启动器：**轻量包一个都不放**。
+# 实测 SkillHub 服务端按扩展名拒收批处理文件——.cmd 与 .bat 都返回
+# 400「不允许的文件类型」，这不是 200 条那种数量限制，改名/换皮都绕不过。
+# 所以 Windows 体验改成两条不依赖批处理的路：
+#   1) scripts/run_cad.py 自己会补 vendor（首次运行自动装 .pyd），直接可跑；
+#   2) tools/gen_windows_launchers.py 在用户本机生成全部 73 个 .cmd（认 .py 来源）。
+# 完整包（GitHub / 本地）仍然预生成，不受此限。
+WINDOWS_LAUNCHERS: set[str] = set()
 
 # 没有 .py 等价物、纯 shell 的环境脚本：轻量包里保留 .sh 给 macOS/Linux
 KEEP_SH = {"install_vendor", "ensure_runtime", "setup_linux", "run_preflight"}
 
-EXCLUDE_SUFFIX = {".ps1", ".pyc", ".zip", ".dxf", ".allow", ".bak"}
+EXCLUDE_SUFFIX = {".ps1", ".pyc", ".zip", ".dxf", ".allow", ".bak", ".bat"}
 EXCLUDE_DIRS = {
     "vendor", ".git", "__pycache__", "outputs", "tests", "node_modules", ".github",
 }

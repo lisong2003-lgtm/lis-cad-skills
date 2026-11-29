@@ -129,7 +129,9 @@ set CAD_AUTO_SETUP=0              :: 关掉自动安装（想自己管控依赖�
 
 ## 平台支持矩阵
 
-支持 macOS / Windows 10 及 11 / Linux x86_64，功能一致由统一 Python 入口承接；差异仅在启动脚本后缀（macOS/Linux 用 `scripts/*.sh`，Windows 用 `scripts/*.cmd`）与可选后端安装命令。轻量包里 Windows 常用命令有独立 `.cmd`，其余子命令统一走 `scripts\run_cad.cmd <名>`。
+支持 macOS / Windows 10 及 11 / Linux x86_64，功能一致由统一 Python 入口承接；差异仅在启动脚本后缀（macOS/Linux 用 `scripts/*.sh`，Windows 用 `scripts/*.cmd`）与可选后端安装命令。
+
+> **SkillHub 轻量包不含 `.cmd`**：该平台按扩展名拒收批处理文件。Windows 直接用 `py -3 scripts\run_cad.py <名>`，或跑一次 `py -3 tools\gen_windows_launchers.py` 在本地生成（认 `.py` 来源，无需 `.sh`）。见 `docs/windows-quickstart.md`。
 
 | 能力 | macOS | Windows 10/11 | Linux x86_64 |
 |---|---|---|---|

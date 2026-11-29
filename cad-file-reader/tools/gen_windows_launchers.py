@@ -222,12 +222,33 @@ exit /b 2""",
 }
 
 
+def _non_command_modules() -> set[str]:
+    """非命令模块黑名单：直接从 run_cad.py 取，避免两处各写一份后漂移。"""
+    sys.path.insert(0, str(SCRIPTS_DIR))
+    try:
+        import run_cad  # 延迟导入：模块级只有常量与函数定义，无副作用
+
+        return set(getattr(run_cad, "_NON_COMMAND_MODULES", ()))
+    except Exception:
+        return {
+            "run_cad", "pyboot", "mem_guard", "cad_common", "safe_timeout",
+            "platform_paths", "i18n", "cad_contract", "cad_export",
+            "cad_scan_cache", "cad_pdf_geometry", "cad_statesync_core",
+            "_demo_preview", "lint_cross_platform", "cad_release_scrub",
+            "cad_preflight",
+        }
+
+
 def collect() -> tuple[dict[str, str], list[str]]:
     """返回 ({launcher_stem: invocation}, [跳过的 .sh 名])。
 
     优先级：① .sh 里能读出 run_cad 子命令 → 走 run_cad.py 统一入口；
     ② 同名 .py 存在 → 直调该 .py（cad_pdf_ocr / cad_validate 这类自举型脚本）；
     ③ 显式映射表 DIRECT_SCRIPTS；④ 都不满足才算跳过。
+
+    **没有 .sh 的包也要能生成**：SkillHub 轻量包只留纯 Python（平台不收 .cmd/.bat），
+    里面一个 .sh 都没有。这种包靠 .py 反推：命令名 = scripts/<名>.py，参数直通。
+    黑名单从 run_cad.py 取同一份，避免"生成器列表多出 20 个幽灵命令"。
     """
     planned: dict[str, str] = {}
     skipped: list[str] = []
@@ -248,6 +269,16 @@ def collect() -> tuple[dict[str, str], list[str]]:
             planned[stem] = _DIRECT.format(target=DIRECT_SCRIPTS[stem])
             continue
         skipped.append(stem)
+
+    # 轻量包兜底：没有 .sh 可用时，直接从 .py 反推（跳过库/内部模块）。
+    # run_cad 在黑名单里，但它本身就是总入口——轻量包没有 run_cad.sh，
+    # 若一并跳过，生成出来的包里就没有那条最要紧的 run_cad.cmd。
+    reserved = (_non_command_modules() - {"run_cad"}) | set(DIRECT_SCRIPTS)
+    for py in sorted(SCRIPTS_DIR.glob("*.py")):
+        stem = py.stem
+        if stem in planned or stem in reserved or stem.startswith("_"):
+            continue
+        planned[stem] = _DIRECT.format(target=f"{stem}.py")
     return planned, skipped
 
 
