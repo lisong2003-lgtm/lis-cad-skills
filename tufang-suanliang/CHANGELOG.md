@@ -4,7 +4,7 @@
 
 发布前的商标脱敏。功能一行未改，只是把「某商业土方软件」的名字从包里清干净。
 
-- `scripts/glodon_compare.py` → `scripts/xlsx_compare.py`，输出 `spec` 从 `glodon-compare/v1` 改为 `xlsx-compare/v1`，manifest 的 `specs` / `produces` / `scripts` 同步。
+- 对量脚本改名为 `scripts/xlsx_compare.py`（原名带商业软件商号），输出 `spec` 从 `*-compare/v1` 改为 `xlsx-compare/v1`，manifest 的 `specs` / `produces` / `scripts` 同步。
 - 正文与注释里的产品名统一改写成「第三方土方软件」「对方」；报告表头列名 `对方挖方 / 对方填方 / 对方余方`，题名「第三方土方表对量报告」。
 - 「全场一个现状标高」这条口径的表述改为「部分土方软件的『现状标高』口径」，不再指名。
 - 示例文件 `docs/example-compare.{json,md,xlsx}` 一并改名改表头，其余数值不动。
