@@ -24,3 +24,6 @@ cad-self-test-report*
 **/cad-self-test-report*
 state-v2.json
 **/state-v2.json
+
+# 本地脱敏扫描豁免表（含敏感词字面，不入公开仓库）
+**/rules/release-sensitive.allow

@@ -3,7 +3,7 @@
 > **[English](./README.en.md) | [中文](./README.md)**
 
 
-本地运行的 CAD **识图与证据提取** Skill：直接解析 DWG/DXF/DWT 与 PDF 图纸，不需要 AutoCAD，全部本机处理、图纸字节不上传。
+本地运行的 CAD **识图与证据提取** Skill：直接解析 DWG/DXF/DWT 与 PDF 图纸，不需要 AutoCAD，默认本机处理；未经用户明确范围、字节与同意，不把图纸字节交给云端模型、在线 OCR/转换或第三方服务。
 
 定位：识图与证据工具，不替代设计审查、清单计价、翻样下料、结算或规范条文解释。
 身份透明：这是 AI 助手调用的工具型 Skill，不伪装成任何人物或外部产品。
@@ -11,7 +11,7 @@
 ## 能做什么
 
 - **流式解析** DWG/DXF/DWT：图层、文字、块、图框、几何、构件编号、关键词。
-- **专业识图候选**（17 个专业包）：建筑、结构、总图场地、安装、电气（含消防/弱点/智能化）、钢结构、市政、给排水暖通、精装修、幕墙、人防、预制装配、桥梁隧道道路、桩基基坑边坡、门窗楼梯保温防水、防火无障碍绿建。
+- **专业识图候选**（18 个专业包）：建筑、结构、塔吊布置、总图场地、安装、电气（含消防/弱点/智能化）、钢结构、市政、给排水暖通、精装修、幕墙、人防、预制装配、桥梁隧道道路、桩基基坑边坡、门窗楼梯保温防水、防火无障碍绿建。
 - **园林景观识图**：苗木图例/乔灌地被候选、铺装闭合域轻量候选、设计院图例快速校准、DWG 块名净化与 `--dwg-dxf-fallback` 自动转 DXF 复扫；全部 `final_quantity=false`。
 - **长度/面积/体积测量候选**：每条 `final_quantity=false`，不冒充工程量。
 - **规范/图集元数据定位**、图层/块语义、图纸变化对比、PDF 识图（本机类型分流 + 本地 OCR）。
@@ -38,7 +38,7 @@ powershell -ExecutionPolicy Bypass -File scripts\setup_windows.ps1 -DryRun   # �
 powershell -ExecutionPolicy Bypass -File scripts\setup_windows.ps1           # 安装+doctor 摘要
 ```
 
-Windows SkillHub 轻量包（无 .cmd / .ps1，用纯 Python 安装入口）：
+Windows SkillHub 轻量包（万一 `.cmd` 缺失，可直接用纯 Python 入口）：
 
 ```bat
 python scripts\setup_win.py --dry-run   # 只检测
@@ -102,22 +102,34 @@ scripts\cad_batch.cmd   图纸目录 --out 台账 --recursive
 scripts\demo.cmd        # 简明演示（扫描内置样例）
 ```
 
-已提供的 .cmd：`setup / deps_check / doctor / cad_scan / read_cad / convert_dwg /
-cad_validate / demo / cad_batch`，以及 17 个专业识图入口
-（`cad_descriptive_geometry / cad_structural_geometry / cad_site_geometry /
-cad_mep_geometry / cad_electrical_geometry / cad_steel_geometry /
-cad_municipal_geometry / cad_hvac_plumbing_geometry /
-cad_interior_finish_geometry / cad_curtain_wall_geometry /
-cad_civil_defense_geometry / cad_precast_geometry /
-cad_bridge_tunnel_road_traffic / cad_pile_foundation_slope /
-cad_doors_windows_stairs_insulation_waterproof /
-cad_fire_prevention_accessibility_green_energy / cad_landscape_geometry`）。
+全部 **63 个命令**都有 `.cmd`，与 `scripts/*.sh` 一一对应；覆盖率由 lint 强制——任一 `.sh`
+没有同名 `.cmd` 即报 ERROR（`NO_WIN_LAUNCHER`），发布前不可能漏。
 
-这些 .cmd 只做薄转发、不替换现有 `*.sh`；macOS/Linux 继续用 `.sh`。
+`.cmd` 由 `.sh` **生成**，不手写：新增命令只加 `.sh`，然后重跑生成器，
+
+```bat
+py -3 tools\gen_windows_launchers.py           :: 生成/更新全部 .cmd
+py -3 tools\gen_windows_launchers.py --check   :: 只校验有没有漏（发布前跑一次）
+```
+
+生成物是纯 ASCII + CRLF、无 BOM——Windows 控制台默认 cp936，混进 UTF-8 中文注释或 BOM
+会让首行被吞。
+
+**首次运行会自动装本平台的 vendor，不用先手工准备**。轻量包不带 `vendor/`：`vendor\ezdwg\_core`
+是按平台编译的原生扩展（macOS 是 `.so`，Windows 要 `.pyd`），沿用别的平台那份会报 `ImportError: DLL load failed`。
+所以第一次执行任意命令会自动 `pip install --target vendor`，之后不联网。
+
+需要手动装或要离线部署时：
+
+```bat
+scripts\install_vendor.cmd        :: 重装本平台 vendor（macOS/Linux 用 scripts/install_vendor.sh）
+scripts\deps_check.cmd            :: 确认两个 vendor 包都能 import
+set CAD_AUTO_SETUP=0              :: 关掉自动安装（想自己管控依赖时）
+```
 
 ## 平台支持矩阵
 
-支持 macOS / Windows 10 及 11 / Linux x86_64，功能一致由统一 Python 入口承接；差异仅在启动脚本后缀（macOS/Linux 用 `scripts/*.sh`，Windows 用 `scripts/*.cmd`）与可选后端安装命令。
+支持 macOS / Windows 10 及 11 / Linux x86_64，功能一致由统一 Python 入口承接；差异仅在启动脚本后缀（macOS/Linux 用 `scripts/*.sh`，Windows 用 `scripts/*.cmd`）与可选后端安装命令。轻量包里 Windows 常用命令有独立 `.cmd`，其余子命令统一走 `scripts\run_cad.cmd <名>`。
 
 | 能力 | macOS | Windows 10/11 | Linux x86_64 |
 |---|---|---|---|
@@ -126,7 +138,7 @@ cad_fire_prevention_accessibility_green_energy / cad_landscape_geometry`）。
 | DWG→DXF 复扫（LibreDWG/ODA） | ⚠️ 可选后端（dwg2dxf/ODAFileConverter） | ⚠️ 可选后端（ODAFileConverter） | ⚠️ 可选后端（dwg2dxf/ODA） |
 | PDF 矢量文字坐标（pdftoppm） | ⚠️ 可选 `poppler` | ⚠️ 可选 `poppler`/conda | ✅ 系统包或 `poppler-utils` |
 | PDF 扫描 OCR（tesseract / ocr_image / pdf-inspector） | ⚠️ 可选 OCR 引擎 | ⚠️ 可选 OCR 引擎 | ⚠️ 可选 OCR 引擎 |
-| 17+1 类专业识图候选 | ✅ | ✅ | ✅ |
+| 18+1 类专业识图候选 | ✅ | ✅ | ✅ |
 | 测量候选（长度/面积/体积） | ✅ | ✅ | ✅ |
 | qto-project/v1 五件套联动 | ✅ | ✅ | ✅ |
 | 批量识图台账（Excel） | ✅ | ✅ | ✅ |
@@ -218,7 +230,7 @@ bash scripts/self_test.sh --json-only --skip-unit      # 快速跑，JSON 打到
 - 第 3 段：`schemas/*.schema.json` 轻量 JSON Schema 校验（随包内置，不依赖
   jsonschema）对 `examples/qto-sample` 样例做正/负向不变量校验，并用
   `cad_validate.sh` 校验全部 v0 契约样例。
-- 第 4 段：`examples/sample_room.dxf` 实际 `cad_scan` → contractize →
+- 第 4 段：`scripts/generate_sample.py` 现场生成样例 DXF 后 `cad_scan` → contractize →
   `cad_validate.sh` 契约校验。
 - 第 5 段：坏文件不变量（空文件 / 坏魔数快速失败 <5s）。
 - 第 6 段：可选真实 DWG 回归（`run_real_dwg_regression.py`），缺清单则记

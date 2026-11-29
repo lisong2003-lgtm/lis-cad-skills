@@ -1,2 +1,2 @@
 #!/usr/bin/env bash
-exec python3 "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/run_cad.py" cad_deep_geometry --pack civil_defense "$@"
+exec python3 "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/run_cad.py" cad_civil_defense_geometry "$@"
