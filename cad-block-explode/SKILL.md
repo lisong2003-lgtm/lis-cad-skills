@@ -1,15 +1,15 @@
 ---
 name: cad-block-explode
 slug: cad-block-explode
-displayName: 按块炸开·可编辑副本
-version: 0.5.0
+displayName: 图纸炸块 · 拆散指定块输出可编辑副本
+version: 0.5.1
 platforms: [macos, windows, linux]
 author: lis
 license: CC-BY-NC-SA-4.0
 description: "把图纸里用户指定的块炸开成可编辑图元，其余原样保留；不自行识图，块证据全部来自 cad-file-reader 契约（经 lis-skill-bus）。触发词：炸开块、打散块、explode、块编辑。"
 ---
 
-# cad-block-explode · 按块炸开
+# cad-block-explode · 图纸炸块
 
 用户拿来一张图，只想把**某一个块**炸开自己改，其他块、图层、文字、标注一律不动。
 本技能就是这个动作的执行器：输出一份可编辑副本，源图不改。
