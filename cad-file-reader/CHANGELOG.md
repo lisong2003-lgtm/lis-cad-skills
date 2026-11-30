@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.54.4 · 2026-11-30 · 修完整版自检：能力项/样例/空集语义
+
+- `doctor.CAPABILITY_KEYS` 成为能力项唯一真源，测试改为同源比较，新增 `dwg_new` 不再导致数量断言失效。
+- 恢复最小结构样例：`candidate-structure.json` / `qto-project-structure.json`，只用于 schema 验证，不含项目或客户数据。
+- `self_test` 的 schema 步骤在样例缺失时显式 `skipped=true` 并写原因，不再空集判通过。
+- 补回 `rules/release-sensitive.allow`，预检的 SkillHub 合规扫描恢复对植物品种地理名豁免。
+- 修复 `cad_coords.py` 三处 Python 3.12 不兼容的嵌套 f-string 语法错误。
+
 ## 0.54.3 · 2026-11-29 · 补 summary 字段，让平台卡片简介同步（无代码变更）
 
 SkillHub 列表卡读的是技能档案的 `summary`，而 `publish` 只从 frontmatter 取 `summary` 上传。

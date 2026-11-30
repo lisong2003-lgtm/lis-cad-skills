@@ -389,6 +389,11 @@ def run_schema_steps(python: Path) -> tuple[dict, int]:
     failed_total = 0
     for schema_path in sorted(SCHEMAS_DIR.glob("*.schema.json")):
         item = {"schema": schema_path.name, "samples": [], "type_ok": True, "ok": True, "errors": []}
+        if not _sample_for_schema(schema_path):
+            item["skipped"] = True
+            item["skip_reason"] = f"未找到匹配 {schema_path.name} 的样例"
+            results.append(item)
+            continue
         try:
             schema_obj = json.loads(schema_path.read_text(encoding="utf-8"))
             if not isinstance(schema_obj, dict) or "$schema" not in schema_obj:
@@ -441,12 +446,20 @@ def run_schema_steps(python: Path) -> tuple[dict, int]:
                                "output_tail": (proc.stdout or proc.stderr).strip().splitlines()[-3:]})
         if not ok:
             failed_total += 1
+    cad_validate_payload = {"ok": all(v["ok"] for v in validate_steps), "checks": validate_steps}
+    if not contract_files:
+        cad_validate_payload["skipped"] = True
+        cad_validate_payload["skip_reason"] = "未找到 cad-file-reader/v0 结构样例"
+    schema_skipped = bool(results) and all(item.get("skipped") for item in results) and not contract_files
     step = {
         "name": "schema_contract",
         "schemas": results,
-        "cad_validate_samples": {"ok": all(v["ok"] for v in validate_steps), "checks": validate_steps},
+        "cad_validate_samples": cad_validate_payload,
         "ok": failed_total == 0,
     }
+    if schema_skipped:
+        step["skipped"] = True
+        step["skip_reason"] = "未找到 cad-file-reader/v0 结构样例；schema 与契约校验均跳过"
     return step, (0 if failed_total == 0 else 1)
 
 
