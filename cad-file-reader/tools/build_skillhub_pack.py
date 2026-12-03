@@ -30,6 +30,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 import shutil
 import sys
@@ -37,8 +38,14 @@ import zipfile
 from pathlib import Path
 
 SKILL_DIR = Path(__file__).resolve().parent.parent
-DEFAULT_OUT = Path("/tmp/cad-file-reader-lite")
-DEFAULT_ZIP = Path("/tmp/cad-file-reader-skillhub.zip")
+# 打包产物落用户缓存目录，不用 /tmp：固定 /tmp 路径可预测，别人能预先放同名 zip。
+if sys.platform == "darwin":
+    _CACHE_HOME = Path.home() / "Library" / "Caches"
+else:
+    _CACHE_HOME = Path(os.environ.get("XDG_CACHE_HOME") or (Path.home() / ".cache"))
+_PACK_HOME = _CACHE_HOME / "cad-file-reader" / "pack"
+DEFAULT_OUT = _PACK_HOME / "cad-file-reader-lite"
+DEFAULT_ZIP = _PACK_HOME / "cad-file-reader-skillhub.zip"
 MAX_ENTRIES = 200
 
 # Windows 启动器：**轻量包一个都不放**。

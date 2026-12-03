@@ -268,7 +268,9 @@ def known_dirs(name: str, platform_hint: str | None = None) -> list[Path]:
             dirs.insert(0, Path("/opt/homebrew/bin"))
         else:
             dirs.insert(0, Path("/usr/bin"))
-        dirs.append(Path("/tmp/libredwg_install/bin"))
+        # 曾经把 /tmp/libredwg_install/bin 列在这里，已移除：这是**可执行文件搜索目录**，
+        # 而 /tmp 全局可写，本地任何进程都能预置一个同名 dwg2dxf，我们找到就会执行它。
+        # 需要临时装的 LibreDWG 请装到 ~/.local/bin 或 /usr/local/bin。
         return dirs
 
     if canonical == "odafileconverter":

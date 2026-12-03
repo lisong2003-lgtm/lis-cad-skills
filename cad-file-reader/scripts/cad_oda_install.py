@@ -114,6 +114,93 @@ def _verify_magic(path: Path, kind: str) -> str:
     return ""
 
 
+def _cache_dir() -> Path:
+    """安装包缓存目录：必须落在**用户私有**目录，权限 0700。
+
+    不能再用 `tempfile.gettempdir()`（macOS 上就是 /tmp）：那是全局可写目录，任何本地进程
+    都能预置一个同名 DMG/MSI/AppImage，而本模块会把缓存里的文件直接交给
+    `hdiutil attach` / `msiexec /i` 执行——等于把安装权交给第一个往 /tmp 写文件的人。
+    换到 home 下之后，预置需要先拿到该用户权限，等于把攻击前提从「同机任意进程」
+    提高到「已经能以该用户身份写文件」，那不是本模块能防的范畴，但边界必须划清。
+
+    可用 `CAD_ODA_CACHE` 显式覆盖（例如放到受控的共享缓存）。
+    """
+    env = os.environ.get("CAD_ODA_CACHE", "").strip()
+    if env:
+        d = Path(env).expanduser()
+    elif sys.platform == "darwin":
+        d = Path.home() / "Library" / "Caches" / "cad-file-reader" / "oda"
+    elif os.name == "nt":
+        base = os.environ.get("LOCALAPPDATA") or str(Path.home() / "AppData" / "Local")
+        d = Path(base) / "cad-file-reader" / "oda"
+    else:
+        base = os.environ.get("XDG_CACHE_HOME") or str(Path.home() / ".cache")
+        d = Path(base) / "cad-file-reader" / "oda"
+    d.mkdir(parents=True, exist_ok=True)
+    try:
+        d.chmod(0o700)
+    except OSError:
+        pass
+    return d
+
+
+def _sha256_of(path: Path) -> str:
+    import hashlib
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def _ledger_path(cache: Path) -> Path:
+    return cache / "SHA256SUMS.local.json"
+
+
+def _recorded_hash(cache: Path, name: str) -> str:
+    """本机台账里记的这个包的哈希；没有记录就返回空串（当作不可复用）。"""
+    import json
+    try:
+        return str(json.loads(_ledger_path(cache).read_text(encoding="utf-8")).get(name, "") or "")
+    except (OSError, ValueError):
+        return ""
+
+
+def _record_hash(cache: Path, name: str, digest: str) -> None:
+    import json
+    p = _ledger_path(cache)
+    try:
+        data = json.loads(p.read_text(encoding="utf-8")) if p.is_file() else {}
+        if not isinstance(data, dict):
+            data = {}
+    except (OSError, ValueError):
+        data = {}
+    data[name] = digest
+    try:
+        p.write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
+    except OSError:
+        pass
+
+
+def _cache_file_trusted(path: Path) -> bool:
+    """缓存里的安装包是否「只可能由本用户写入」。
+
+    台账（SHA-256）只能证明「这份字节和当初下载的一致」，证明不了「这份字节是本用户放的」——
+    若缓存目录被同组或他人写开，对方可以先放一个包、再改台账。所以复用前再判一次文件归属：
+    POSIX 下属主必须是当前 uid，且同组/他人无写位。Windows 不走 posix 权限位，私有目录
+    `%LOCALAPPDATA%` 已由系统 ACL 兜住，这里直接放行。
+    """
+    if os.name == "nt":
+        return True
+    try:
+        st = path.stat()
+    except OSError:
+        return False
+    if hasattr(os, "getuid") and st.st_uid != os.getuid():
+        return False
+    return not (st.st_mode & (stat.S_IWGRP | stat.S_IWOTH))
+
+
 def download(kind: str, name: str, dest_dir: Path, *, timeout: int = 900,
              log=print) -> Path:
     """从 ODA 官方 guest 直链下载（断点续传 + 魔数校验 + 失败重试）。
@@ -124,9 +211,20 @@ def download(kind: str, name: str, dest_dir: Path, *, timeout: int = 900,
     dest_dir.mkdir(parents=True, exist_ok=True)
     dest = dest_dir / name
     part = dest_dir / (name + ".part")
-    if dest.exists() and dest.stat().st_size > 1 << 20 and not _verify_magic(dest, kind):
-        log(f"复用已下载的 {dest.name}（{dest.stat().st_size/1048576:.1f} MB）")
-        return dest
+    # 复用已有安装包要同时满足三条：魔数对得上、台账里有它的 SHA-256、文件归属可信。
+    # 只凭「文件大小 > 1MB + 魔数正确」就交给安装器是不够的——DMG 的 koly 尾块和 MSI 的
+    # OLE 头都能被伪造，真正的判据是「这份字节就是我们当初下载的那份」。
+    if dest.is_file() and dest.stat().st_size > 1 << 20 and not _verify_magic(dest, kind):
+        known = _recorded_hash(dest_dir, name)
+        if not known:
+            log(f"缓存里的 {dest.name} 没有本机台账记录，不复用，重新下载")
+        elif not _cache_file_trusted(dest):
+            log(f"缓存里的 {dest.name} 属主或权限不对（非本用户 / 同组或他人可写），不复用")
+        elif _sha256_of(dest) == known:
+            log(f"复用已下载的 {dest.name}（{dest.stat().st_size/1048576:.1f} MB，SHA-256 已核对）")
+            return dest
+        else:
+            log(f"缓存里的 {dest.name} 与台账记录的 SHA-256 不符，不复用")
 
     url = GUEST_BASE + name
     last = ""
@@ -165,7 +263,10 @@ def download(kind: str, name: str, dest_dir: Path, *, timeout: int = 900,
                 part.unlink(missing_ok=True)
                 raise RuntimeError(bad)
             part.replace(dest)
-            log(f"  下载完成 {dest.stat().st_size/1048576:.1f} MB")
+            digest = _sha256_of(dest)
+            _record_hash(dest_dir, name, digest)
+            log(f"  下载完成 {dest.stat().st_size/1048576:.1f} MB"
+                f"（SHA-256 {digest[:16]}… 已记入本机台账，下次复用会核对）")
             return dest
         except (urllib.error.URLError, TimeoutError, OSError, RuntimeError) as exc:
             last = f"{type(exc).__name__}: {exc}"
@@ -207,10 +308,16 @@ def _install_macos(pkg: Path, target_root: Path | None, log=print) -> str | None
                     log(f"  ditto 失败：{out2.strip()[:160]}")
                     continue
                 exe = dst / "Contents" / "MacOS" / "ODAFileConverter"
-                # 去掉隔离属性，否则首次运行会被 Gatekeeper 拦下（静默流程里没人点「好」）
-                _run(["xattr", "-dr", "com.apple.quarantine", str(dst)], timeout=120)
+                # 不自动跑 `xattr -dr com.apple.quarantine`。
+                # 那一步等于替用户关掉 Gatekeeper 对「从网上下载的未签名应用」的校验，
+                # 静默流程是好用了，但也把一个本该由用户判断的决定做掉了。改为装完只探测
+                # 一次能否运行，跑不动就把放行命令原样打给用户，由他自己决定。
                 if exe.is_file():
                     log(f"  已安装到 {dst}")
+                    rc3, _ = _run([str(exe), "--version"], timeout=60)
+                    if rc3 != 0:
+                        log("  提示：macOS 可能因隔离属性拦下首次运行。确认来源无误后，"
+                            f"自行执行：xattr -dr com.apple.quarantine \"{dst}\"")
                     return str(exe)
             except OSError as exc:
                 log(f"  写入 {root} 失败：{exc}")
@@ -277,7 +384,7 @@ def ensure_oda(*, allow_install: bool = True, target_root: str | Path | None = N
                       "需要手动安装（ODA 官网 → ODA File Converter）")
 
     root = Path(target_root).expanduser() if target_root else None
-    cache = Path(tempfile.gettempdir()) / "cad-reader-oda"
+    cache = _cache_dir()
     try:
         pkg = download(kind, name, cache, timeout=timeout, log=log)
     except RuntimeError as exc:

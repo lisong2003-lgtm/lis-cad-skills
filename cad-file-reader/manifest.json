@@ -1,6 +1,6 @@
 {
   "name": "cad-file-reader",
-  "version": "0.60.2",
+  "version": "0.60.3",
   "description": "CAD/DWG/DXF/PDF 图纸识图与证据提取：图上有什么、在哪、可不可信；只识图不算量。新增天正(TCH)读图闸门：几十毫秒判出这张图缺什么、要不要转 T3，并按本机已装的天正/浩辰/看图工具给出具体转换入口；带显示缓存的能重放，空壳图直说几何不在文件里。缺 ODA 自动安装。触发词：识图、图纸识读、算量前识图、天正、TCH、T3、ODA、DWG。",
   "author": "lis",
   "license": "CC-BY-NC-SA-4.0",

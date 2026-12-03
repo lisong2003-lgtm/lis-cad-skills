@@ -1,5 +1,48 @@
 # Changelog
 
+## 0.60.3 · 2026-12-04 · 安全扫描整改（云鼎实验室 2 项可疑行为）
+
+SkillHub 送检 0.60.2，腾讯安全云鼎实验室给出安全健康度 60、检出可疑行为 2 项、恶意 0 项。
+两项都成立，不是误报——它们都源于同一个思路错误：**把全局可写的 `/tmp` 当成自家缓存用**。
+本次按报告逐条整改，并把同类残留一次清干净。
+
+### 1. 供应链风险：ODA 安装包复用 `/tmp/cad-reader-oda`
+
+原逻辑把 `tempfile.gettempdir()` 当缓存目录（macOS 上即 `/tmp`），复用条件是「文件 > 1MB 且
+魔数正确」。问题在于：DMG 的 `koly` 尾块、MSI 的 OLE 头都能随意伪造，而本模块拿到这个文件后
+直接交给 `hdiutil attach` / `msiexec /i` 执行。等于**谁先往 `/tmp` 写一个同名包，谁就获得了
+在本机安装任意软件的权利**。
+
+- 缓存目录改到用户私有位置、权限 `0700`：macOS `~/Library/Caches/cad-file-reader/oda`、
+  Windows `%LOCALAPPDATA%\cad-file-reader\oda`、Linux `$XDG_CACHE_HOME|~/.cache`。
+  可用 `CAD_ODA_CACHE` 显式覆盖。
+- 新增 SHA-256 台账 `SHA256SUMS.local.json`：下载完成即记录摘要，复用前**重新计算并比对**。
+  没有台账记录 = 不复用，直接重下。伪造魔数不再有用。
+- 复用再加一条归属判据：文件属主必须是当前 uid，且同组/他人无写位（`_cache_file_trusted`）。
+  台账只能证明「字节没变」，证明不了「是本用户放的」，两者要一起判。
+- 删除 macOS 分支的 `xattr -dr com.apple.quarantine`。那一步等于替用户关掉 Gatekeeper 对
+  未签名应用的校验。现在改为装完试跑一次，跑不动就把放行命令原样打给用户，由他自己决定。
+
+### 2. 命令执行风险：PDF 后端从 `/tmp/pdflib` 加载模块
+
+`cad_pdf_pages.py` 曾把 `/tmp/pdflib` 放进 `sys.path` 候选，而 `sys.path` 里的目录会被
+`import pymupdf` 直接当模块源码执行——/tmp 全局可写，预置一个同名 `pymupdf.py` 即可在用户
+下次跑 PDF 识图时执行任意代码。
+
+- 该候选已删除。现在只接受三类来源：用户显式指定的 `CAD_PDF_LIB`、技能自带 `vendor/`、
+  用户私有缓存 `~/.cache/cad-pdf-lib`。
+- 同理删除 `platform_paths.py` 的 `/tmp/libredwg_install/bin`（可执行文件搜索目录，危害更直接）。
+
+### 3. 顺带清掉的同类残留（报告未点名，但同一个错）
+
+- `scripts/self_test.sh`、`scripts/run_preflight.sh`：`PYTHONPYCACHEPREFIX=/tmp/cad-pycache`、
+  `--out-dir /tmp/cad-preflight` 改为 `mktemp -d` 随机目录（`run_preflight.sh` 加了 `trap` 清理）。
+  固定路径的 `.pyc` 缓存可被预置，是同一类问题。
+- `tools/build_skillhub_pack.py`：打包产物默认路径从 `/tmp` 移到用户缓存目录。
+
+**未改的部分**：`cad_statesync.py` 里的 `/tmp/lis-skill-bus` 只是用来识别「这是 dev 副本」的
+字符串标记，不参与导入、不参与执行，保留。
+
 ## 0.60.2 · 2026-12-04 · 包完整性修正（不改行为）
 
 交付验收前自查发现两处「文件在、但包不自洽」，都不是运行期 bug，但会让核包的人以为漏文件：
