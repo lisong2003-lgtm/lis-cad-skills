@@ -1,5 +1,8 @@
 # Python 缓存（技能运行时生成，不入库）
 __pycache__/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
 *.py[cod]
 
 # 本地运行态与缓存

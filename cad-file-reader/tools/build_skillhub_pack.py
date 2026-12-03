@@ -63,6 +63,9 @@ KEEP_SH = {"install_vendor", "ensure_runtime", "setup_linux", "run_preflight"}
 EXCLUDE_SUFFIX = {".ps1", ".pyc", ".zip", ".dxf", ".allow", ".bak", ".bat"}
 EXCLUDE_DIRS = {
     "vendor", ".git", "__pycache__", "outputs", "tests", "node_modules", ".github",
+    # 本地跑测试留下的缓存：曾把 scripts/.pytest_cache/CACHEDIR.TAG 打进包，
+    # SkillHub 直接 400「不允许的文件类型」。测试产物一律不进包。
+    ".pytest_cache", ".mypy_cache", ".ruff_cache", ".local", ".idea", ".vscode",
 }
 
 # 文档里的 shell 入口 -> 跨平台 Python 入口（.sh 不进轻量包，必须改写）
