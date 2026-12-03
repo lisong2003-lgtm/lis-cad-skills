@@ -39,7 +39,6 @@ STATUS_CONVERT = "需外部转换"
 STATUS_OCR = "需OCR引擎"
 STATUS_NONE = "不可用"
 STATUSES = {STATUS_OK, STATUS_CONVERT, STATUS_OCR, STATUS_NONE}
-CAPABILITY_KEYS = ("dxf", "dwg", "dwg_new", "pdf_vector", "pdf_raster_ocr", "measure", "qto_linkage", "lis_skill_bus")
 
 
 def _norm_platform(hint: str | None = None) -> str:

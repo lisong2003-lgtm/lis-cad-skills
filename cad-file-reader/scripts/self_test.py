@@ -389,11 +389,6 @@ def run_schema_steps(python: Path) -> tuple[dict, int]:
     failed_total = 0
     for schema_path in sorted(SCHEMAS_DIR.glob("*.schema.json")):
         item = {"schema": schema_path.name, "samples": [], "type_ok": True, "ok": True, "errors": []}
-        if not _sample_for_schema(schema_path):
-            item["skipped"] = True
-            item["skip_reason"] = f"未找到匹配 {schema_path.name} 的样例"
-            results.append(item)
-            continue
         try:
             schema_obj = json.loads(schema_path.read_text(encoding="utf-8"))
             if not isinstance(schema_obj, dict) or "$schema" not in schema_obj:
@@ -446,20 +441,12 @@ def run_schema_steps(python: Path) -> tuple[dict, int]:
                                "output_tail": (proc.stdout or proc.stderr).strip().splitlines()[-3:]})
         if not ok:
             failed_total += 1
-    cad_validate_payload = {"ok": all(v["ok"] for v in validate_steps), "checks": validate_steps}
-    if not contract_files:
-        cad_validate_payload["skipped"] = True
-        cad_validate_payload["skip_reason"] = "未找到 cad-file-reader/v0 结构样例"
-    schema_skipped = bool(results) and all(item.get("skipped") for item in results) and not contract_files
     step = {
         "name": "schema_contract",
         "schemas": results,
-        "cad_validate_samples": cad_validate_payload,
+        "cad_validate_samples": {"ok": all(v["ok"] for v in validate_steps), "checks": validate_steps},
         "ok": failed_total == 0,
     }
-    if schema_skipped:
-        step["skipped"] = True
-        step["skip_reason"] = "未找到 cad-file-reader/v0 结构样例；schema 与契约校验均跳过"
     return step, (0 if failed_total == 0 else 1)
 
 
@@ -672,8 +659,103 @@ def _md_report(report: dict) -> str:
           + (f"（rc={reg.get('rc')}）" if reg.get("rc") is not None else "")]
     if reg.get("report_json"):
         L.append(f"- 报告：`{reg['report_json']}`")
+    envp = report.get("env_probe_matrix") or {}
+    if envp:
+        L += ["", "## 7) 本机环境探测（含 Windows 模拟）", "",
+              f"- {'OK' if envp.get('ok') else 'FAIL'}"]
+        for c in envp.get("checks", []):
+            L.append(f"  - {c['name']}：{'OK' if c['ok'] else 'FAIL'}")
     L += ["", "---", "*三合一报告由 `scripts/self_test.py` 生成。*"]
     return "\n".join(L)
+
+
+def run_env_probe_matrix() -> tuple[dict, int]:
+    """「本机装了什么」这段探测的跨平台回归。
+
+    macOS 分支在 Mac 上天然能跑；**Windows 分支本机跑不了 winreg**，所以注入一个假
+    的 winreg 模块 + 假的 Program Files 目录树，让真实解析代码走一遍：注册表 64/32 位
+    视图去重、`C:\\Tangent` 目录回退、关键词命中与优先级。不装 Windows 也能证明它没跑偏。
+    """
+    sys.path.insert(0, str(SCRIPTS_DIR))
+    import cad_tch  # noqa: E402
+
+    checks: list[dict] = []
+
+    def ck(name: str, ok: bool, detail: str = "") -> None:
+        checks.append({"name": name, "ok": bool(ok), "detail": detail})
+
+    tmp = Path(tempfile.mkdtemp(prefix="cad-envprobe-"))
+    try:
+        pf = tmp / "win_ProgramFiles"
+        (pf / "Tangent" / "TArch20V9").mkdir(parents=True)
+        (pf / "Glodon" / "CAD快速看图").mkdir(parents=True)
+        (pf / "Common Files").mkdir(parents=True)
+
+        class FakeWinReg:
+            HKEY_LOCAL_MACHINE = "HKLM"
+            HKEY_CURRENT_USER = "HKCU"
+            KEY_READ = 0
+            KEY_WOW64_64KEY = 1
+            KEY_WOW64_32KEY = 2
+            UNINSTALL = r"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall"
+
+            def __init__(self, names):
+                self.names = names
+
+            def OpenKey(self, key, sub, reserved=0, access=0):
+                if isinstance(key, str):
+                    if sub == self.UNINSTALL:
+                        return ("list", sub)
+                    raise OSError(2, "not found")
+                if sub in self.names:
+                    return ("item", sub)
+                raise OSError(2, "not found")
+
+            def QueryInfoKey(self, key):
+                return (len(self.names), 0, 0)
+
+            def EnumKey(self, key, i):
+                return self.names[i]
+
+            def QueryValueEx(self, key, name):
+                return (key[1], 1)          # 子键名就是 DisplayName 的值
+
+        reg = ["天正建筑 T20 V9.0", "浩辰CAD 2024", "CAD快速看图",
+               "中望CAD 2024", "WPS Office", "Google Chrome"]
+        environ = {"ProgramFiles": str(pf), "SystemDrive": str(tmp / "nodrive"),
+                   "LOCALAPPDATA": "", "PROGRAMDATA": ""}
+        rows = cad_tch._windows_names(environ=environ, wr=FakeWinReg(reg))
+        names = [r["name"] for r in rows]
+        ck("windows: 注册表 DisplayName 读到", "天正建筑 T20 V9.0" in names, str(len(rows)))
+        ck("windows: 目录回退到 Tangent 安装目录",
+           any("TArch20V9" in n for n in names), str(pf / "Tangent"))
+
+        tools = cad_tch._match_tools(rows)
+        ids = [t["id"] for t in tools]
+        ck("windows: 四家全部命中且按优先级排序",
+           ids[:4] == ["tarch", "gstar", "kuaikan", "zwcad"], "→".join(ids))
+        ck("windows: 无关软件不误报", "wps" not in ids and len(ids) == 4, "→".join(ids))
+
+        acts = cad_tch._t3_actions({"os": "win32", "found": tools})
+        ck("windows: 首选给天正、且不出现 Mac 专属提醒",
+           "天正" in acts[0] and not any("Mac 版" in a for a in acts), acts[0])
+        ck("windows: 转完必须核比例", any("核对比例" in a for a in acts))
+
+        only_acad = [t for t in cad_tch._match_tools([{"name": "AutoCAD 2024", "path": ""}])]
+        acts2 = cad_tch._t3_actions({"os": "win32", "found": only_acad})
+        ck("windows: 只有 AutoCAD 时明说它没用",
+           only_acad and only_acad[0]["ability"] == "none" and "没用" in acts2[0], acts2[0])
+
+        empty = cad_tch._t3_actions({"os": "win32", "found": []})
+        ck("windows: 一个都没有时给两条出路",
+           len(empty) >= 2 and "出图方" in empty[1], empty[1])
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+    ok = all(c["ok"] for c in checks)
+    return {"name": "env_probe_matrix", "ok": ok,
+            "status": STATUS_OK if ok else STATUS_FAIL,
+            "checks": checks}, (0 if ok else 1)
 
 
 def main() -> int:
@@ -726,6 +808,9 @@ def main() -> int:
 
     bad, rc_bad = run_bad_file_invariants(python)
     steps.append(("bad_file_invariants", bad, rc_bad))
+
+    envp, rc_env = run_env_probe_matrix()
+    steps.append(("env_probe_matrix", envp, rc_env))
 
     reg, rc_reg = run_real_dwg_regression(python, args.manifest, out_dir)
     steps.append(("real_dwg_regression", reg, rc_reg))

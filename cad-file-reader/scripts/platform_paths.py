@@ -153,7 +153,10 @@ def _oda_parents(plat: str, env: dict[str, str], home: Path) -> list[Path]:
             home / "Applications" / "ODAFileConverter.app" / "Contents" / "MacOS",
         ]
     if plat == "linux":
-        return [Path("/opt/ODAFileConverter"), Path("/opt/ODA"), Path("/opt")]
+        # ~/.local/bin 与 ~/.local/share/oda-file-converter 是 cad_oda_install 的落点
+        # （AppImage 直接放 bin，缺 FUSE 时解包到 share 用 AppRun）
+        return [Path("/opt/ODAFileConverter"), Path("/opt/ODA"), Path("/opt"),
+                home / ".local" / "bin", home / ".local" / "share" / "oda-file-converter"]
     local = _local(env.get("LOCALAPPDATA"), home)
     pf = Path(env.get("ProgramFiles") or "C:/Program Files")
     pf86_str = env.get("ProgramFiles(x86)")

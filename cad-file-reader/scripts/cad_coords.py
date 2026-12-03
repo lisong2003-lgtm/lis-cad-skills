@@ -348,10 +348,6 @@ def fit_similarity(pairs: list[dict], points: list[dict] | None = None) -> dict:
                            "anchored": any(groups[i].get("anchored") for i in owners)})
         direct_all = all(abs(g["transform"]["scale"] - 1) <= 0.002
                          and abs(g["transform"]["rotation_deg"]) <= 0.5 for g in groups)
-        group_labels = [
-            f"Δ({g['dx']:+.0f},{g['dy']:+.0f}) {g['points']}个"
-            for g in groups
-        ]
         return {"ok": True, "kind": "multi", "points": len(pts), "direct": direct_all,
                 "groups": [{"dx": g["dx"], "dy": g["dy"], "points": g["points"],
                             "bbox": g["bbox"], "transform": g["transform"],
@@ -364,7 +360,7 @@ def fit_similarity(pairs: list[dict], points: list[dict] | None = None) -> dict:
                 "residual_median": 0.0, "residual_max": 0.0, "residual_rms": 0.0,
                 "span": round(span_all, 1),
                 "reason": (f"这 {len(pts)} 个标注分成 {len(groups)} 组，图面位置互差一个整体平移"
-                           f"（{'、'.join(group_labels)}）"
+                           f"（{'、'.join(f'Δ({g['dx']:+.0f},{g['dy']:+.0f}) {g['points']}个' for g in groups)}）"
                            f"——说明图里画了同一平面的 {len(groups)} 份（总图+场平图，或复制留下的副本）。"
                            f"**一个变换覆盖不了全部点位**，本表按点位落在哪一份上分别换算")}
 
@@ -684,11 +680,10 @@ def frame_graticule(texts: list[dict], segs: list) -> dict:
         seen.add(k)
         uniq.append(h)
     good = uniq
-    frame_labels = [f"{h['axis']} {h['value']:.0f}" for h in good[:4]]
     return {"found": bool(good), "checked": len(hits), "matched": len(good),
             "hits": good[:8],
             "reason": (f"{len(good)}/{len(hits)} 个图廓坐标（公里写法 ×1000）与图上的长线位置对得上"
-                       + (f"：{'、'.join(frame_labels)}"
+                       + (f"：{'、'.join(f'{h['axis']} {h['value']:.0f}' for h in good[:4])}"
                           if good else "——对不上，不能据此认定图按坐标画"))}
 
 
@@ -902,12 +897,8 @@ def main() -> int:
             md.append("")
         anch = [f"第 {i} 组" for i, g in enumerate(t["groups"], 1) if g.get("anchored")]
         if anch:
-            anchored_offsets = [
-                f"({g['dx']:+.1f}, {g['dy']:+.1f})"
-                for g in t["groups"] if g.get("anchored")
-            ]
             md.append(f"- {'、'.join(anch)}标注值的落点上真有图元 → 按原位取（拟合出的 "
-                      f"{'、'.join(anchored_offsets)}"
+                      f"{'、'.join(f'({g['dx']:+.1f}, {g['dy']:+.1f})' for g in t['groups'] if g.get('anchored'))}"
                       f" 是标注文字离点的排版距离，未采用）")
         md.append("- 结论：**不同图面用各自的变换**，CSV 的「图面分组」列写明归属；"
                   "**不要**拿单一偏移去套全部点位。"

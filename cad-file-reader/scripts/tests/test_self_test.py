@@ -35,8 +35,7 @@ class SchemaValidatorTest(unittest.TestCase):
     def _sample(self, schema_name: str) -> dict:
         schema_path = SKILL_DIR / "schemas" / schema_name
         samples = self.st._sample_for_schema(schema_path)
-        if not samples:
-            self.skipTest(f"{schema_name} 没有匹配样例")
+        self.assertTrue(samples, f"{schema_name} 没有匹配样例")
         return json.loads(samples[0].read_text(encoding="utf-8"))
 
     def test_candidate_schema_positive_and_negative(self):
@@ -62,24 +61,6 @@ class SchemaValidatorTest(unittest.TestCase):
             payload = {k: v for k, v in bad.items() if k != "_label"}
             ok, _ = st.validate_schema_file(payload, schema_path)
             self.assertFalse(ok, f"负向样例应被拦截: {bad['_label']}")
-
-    def test_schema_contract_skips_without_samples(self):
-        st = self.st
-        original = st._iter_qto_samples
-        st._iter_qto_samples = lambda: []
-        try:
-            step, rc = st.run_schema_steps(Path(sys.executable))
-        finally:
-            st._iter_qto_samples = original
-        self.assertEqual(rc, 0)
-        self.assertTrue(step["ok"])
-        self.assertTrue(step["schemas"])
-        self.assertTrue(step.get("skipped"))
-        self.assertTrue(step.get("skip_reason"))
-        for item in step["schemas"]:
-            self.assertTrue(item.get("skipped"))
-            self.assertTrue(item.get("skip_reason"))
-        self.assertTrue(step["cad_validate_samples"].get("skipped"))
 
 
 class SelfTestCliTest(unittest.TestCase):
