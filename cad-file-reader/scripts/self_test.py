@@ -665,6 +665,12 @@ def _md_report(report: dict) -> str:
               f"- {'OK' if envp.get('ok') else 'FAIL'}"]
         for c in envp.get("checks", []):
             L.append(f"  - {c['name']}：{'OK' if c['ok'] else 'FAIL'}")
+    odac = report.get("oda_cache_gate") or {}
+    if odac:
+        L += ["", "## 8) ODA 安装包复用判据", "",
+              f"- {'OK' if odac.get('ok') else 'FAIL'}"]
+        for c in odac.get("checks", []):
+            L.append(f"  - {c['name']}：{'OK' if c['ok'] else 'FAIL'}")
     L += ["", "---", "*三合一报告由 `scripts/self_test.py` 生成。*"]
     return "\n".join(L)
 
@@ -758,6 +764,72 @@ def run_env_probe_matrix() -> tuple[dict, int]:
             "checks": checks}, (0 if ok else 1)
 
 
+def run_oda_cache_gate() -> tuple[dict, int]:
+    """ODA 安装包复用判据（安全扫描整改的回归）。
+
+    为什么要有这一步：送检报告把「复用 /tmp 下的安装包」判成供应链风险，理由是旧条件只有
+    「>1MB + 魔数正确」，而魔数可伪造。修复后复用要同时满足三条：魔数对、台账有 SHA-256
+    记录且对得上、文件只可能由本用户写入。三条里松一条，这里的用例就会红。
+
+    全程不联网：`urlopen` 被换成抛错——只要走进下载分支就说明没复用，判定失败。
+    """
+    from unittest import mock
+
+    checks: list[dict] = []
+
+    def ck(name: str, ok: bool, detail: str = "") -> None:
+        checks.append({"name": name, "ok": bool(ok), "detail": detail})
+
+    try:
+        import cad_oda_install as oda
+    except Exception as exc:  # 缺模块时跳过，不判失败
+        return {"name": "oda_cache_gate", "status": STATUS_SKIP,
+                "detail": f"导入 cad_oda_install 失败：{exc}"}, 0
+
+    pkg_name = "ODAFileConverter_selftest.dmg"
+
+    def reuse(*, digest: str = "abc", known: str | None = "abc",
+              trusted: bool = True) -> bool:
+        with tempfile.TemporaryDirectory() as td:
+            d = Path(td)
+            pkg = d / pkg_name
+            pkg.write_bytes(b"x" * (2 << 20))  # 必须 >1MB 才进复用分支
+            if known is not None:
+                oda._record_hash(d, pkg_name, known)
+            with mock.patch.object(oda, "_verify_magic", return_value=""), \
+                 mock.patch.object(oda, "_cache_file_trusted", return_value=trusted), \
+                 mock.patch.object(oda, "_sha256_of", return_value=digest), \
+                 mock.patch("urllib.request.urlopen",
+                            side_effect=RuntimeError("selftest: 不该联网")):
+                try:
+                    return oda.download("dmg", pkg_name, d, log=lambda *_: None) == pkg
+                except Exception:
+                    return False
+
+    ck("台账对得上且归属可信 → 复用", reuse())
+    ck("没有台账记录 → 重新下载", not reuse(known=None))
+    ck("台账哈希与文件不符 → 重新下载", not reuse(digest="deadbeef", known="abc"))
+    ck("文件归属不可信 → 重新下载", not reuse(trusted=False))
+
+    if os.name != "nt":
+        with tempfile.TemporaryDirectory() as td:
+            f = Path(td) / "probe.bin"
+            f.write_bytes(b"x")
+            ok_own = oda._cache_file_trusted(f)
+            os.chmod(f, 0o666)
+            ck("归属判据：本用户 0600 可信、0666 不可信",
+               ok_own and not oda._cache_file_trusted(f))
+        cache = oda._cache_dir()
+        ck("缓存目录在用户私有位置且 0700",
+           "/tmp/" not in str(cache) + "/" and (cache.stat().st_mode & 0o077) == 0,
+           str(cache))
+
+    ok = all(c["ok"] for c in checks)
+    return {"name": "oda_cache_gate", "ok": ok,
+            "status": STATUS_OK if ok else STATUS_FAIL,
+            "checks": checks}, (0 if ok else 1)
+
+
 def main() -> int:
     import pyboot
     pyboot.ensure_utf8_io()
@@ -811,6 +883,9 @@ def main() -> int:
 
     envp, rc_env = run_env_probe_matrix()
     steps.append(("env_probe_matrix", envp, rc_env))
+
+    odac, rc_odac = run_oda_cache_gate()
+    steps.append(("oda_cache_gate", odac, rc_odac))
 
     reg, rc_reg = run_real_dwg_regression(python, args.manifest, out_dir)
     steps.append(("real_dwg_regression", reg, rc_reg))
