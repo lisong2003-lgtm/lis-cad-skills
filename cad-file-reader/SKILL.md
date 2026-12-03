@@ -2,14 +2,14 @@
 name: cad-file-reader
 slug: cad-file-reader
 displayName: CAD 图纸识图与证据提取
-version: 0.60.4
+version: 0.60.5
 license: CC-BY-NC-SA-4.0
 author: lis
 i18n: true
 locale: zh-CN
 locales: [zh-CN, en-US]
-description: "CAD/DWG/DXF/PDF 识图取证，不算量。触发词：识图、DWG、天正、T3、ODA"
-summary: "CAD/DWG/DXF/PDF 图纸识图与证据提取：图上有什么、在哪、可不可信；只识图不算量。新增天正(TCH)读图闸门：几十毫秒判出这张图缺什么、要不要转 T3，并按你机器上已装的天正/浩辰/看图工具给出具体转换入口；带显示缓存的能重放，空壳图直说几何不在文件里。缺 ODA 自动安装，安装包只取用户私有缓存并校验 SHA-256。覆盖土方/测绘/新能源/楼层表/施工段/图纸卫生/炸块供数。触发词：识图、图纸识读、算量前识图、天正、TCH、T3、ODA、土方、测绘、DWG。"
+description: "CAD/DWG/DXF/PDF 图纸证据提取；只识图不算量，为算量/土方算量/测绘/P&ID 供数。触发词：识图、土方、土方算量、DWG、P&ID、管道仪表图、天正。"
+summary: "CAD/DWG/DXF/PDF 图纸识图与证据提取：图上有什么、在哪、可不可信；只识图不算量。新增覆盖土方/测绘/新能源/楼层表/施工段/图纸卫生/炸块/工业 P&ID 供数；支持天正(TCH)图判定，告诉你这张图要不要转 T3。触发词：识图、图纸识读、算量前识图、天正、T3、土方、土方算量、测绘、P&ID、管道仪表图、DWG。"
 ---
 
 # CAD 图纸识图与证据提取（cad-file-reader）
