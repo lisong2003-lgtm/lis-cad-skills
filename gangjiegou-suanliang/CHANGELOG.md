@@ -1,49 +1,65 @@
 # Changelog
 
-## 0.3.7 · 2026-11-09 · 正式入口改为 bus 拉取，来源可核
+## v0.4.6 - 2026-11-30
+- 同步 manifest 版本与实际文件；修复平台轻量包自测缺失。
 
-- **澄清 0.3.6 的删除范围**：0.3.6 删掉的是“本技能发起识图”的误导性示例命令，不是取消强制链路。正式链路仍是 `cad-file-reader -> cad-contract/v1 -> lis-skill-bus -> gangjiegou-suanliang`，识图只发生在 `cad-file-reader`，算量技能不得单独识图。
-- **新增正式入口 `--from-bus`**：`steel_tonnage.py --from-bus --project 项目 [--building] [--floor] [--entry-id]` 通过本技能 statesync 从 `lis-skill-bus` 拉取 `cad-contract/v1`；未命中、bus 不可用或来源不符时以退出码 2 停止，不降级为本地识图，也不调用任何识图脚本。
-- **契约拆封与来源核对**：只接受 `producer.skill=cad-file-reader` 且 `contract.schema=cad-steel-geometry/v1` 的 bus 包装；输出 JSON/Markdown 新增 `contract_source`，`origin=lis-skill-bus` 为正式契约，`origin=direct_file` 表示已有或手工契约，不代表正式识图链路。
-- **`--steel` 定位收窄**：仅用于重算已有契约或手工契约；README/SKILL.md 的正式示例统一改为 `--from-bus`。
-- **文档同步**：`references/bus-contract.md` 写明 bus 只做契约交接、不承担识图；manifest/notes 与新入口一致。
-- **回归**：新增 6 项总线契约测试（包装拆封、来源透传、非识图 producer 拒绝、内层 schema 拒绝、`--validate` 接受包装、缺 bus 退出 2）与正式链路文档约束；合计 70 项单测（60 计算/契约 + 10 shell/包完整性）。
+## 0.4.4 (2026-11-18) — 底座修复同步
 
-## 0.3.6 · 2026-11-09 · 消除描述与行为不一致
+- contract_guard.py 全族统一到 shizheng v1.1.1 版：空 coordinate_unit 误入非 mm 分支修复；
+  新增 `hash_chain_status` 机器可读状态（verified/unverified_no_embedded_hash/require_hash_off）；
+  新增 `--strict-hash`（require_hash=True 且缺内嵌哈希时硬失败 exit 2），默认行为不变。
+- 经 sync_base.py 同步，5 文件×6 skill 一致校验 PASS，self-test 6/6。
 
-- **README 去掉识图命令**：正式链路示例不再直接给出前置技能的扫描与几何提取调用，改为指向 `cad-file-reader` 的 SKILL.md。本技能文档中不再出现可被理解为“本技能发起识图”的命令，职责边界与描述一致。
-- **背景**：ClawHub 0.3.5 的 SkillSpector `TP4` 将 README 中的识图命令判为“声明不做识图、实际编排识图”的描述与行为不一致；本版删除该示例命令，保留“按前置技能文档执行一次识图”的流程说明。
-- **边界未放宽**：删除的是本技能文档里的误导性示例，不是强制链路。`cad-file-reader` 唯一识图、经 `lis-skill-bus` 交接的要求不变；0.3.7 进一步把正式入口收紧为 `--from-bus`。
-- 64 项单测与包自检不变。
+## 0.4.3 · 2026-11-10 · S9 发布准备：版本收口
 
-## 0.3.5 · 2026-11-09 · statesync 代码加载加固
+- 版本 patch bump；同步套件最低版本。s9 发布准备，未改算量逻辑。
 
-- **移除环境变量注入入口**：`gangjiegou_statesync.py` 不再读取 `CAD_FILE_READER_SCRIPTS` 并把该目录插到 `sys.path` 首位，只按固定布局（融合包 `modules/`、技能根、用户技能目录）定位 `cad_statesync_core.py`。环境变量不再能改变代码加载来源。
-- **新增回归**：设置伪造的 `CAD_FILE_READER_SCRIPTS` 指向含 `cad_statesync_core.py` 的临时目录，断言该模块不会被导入；合计 64 项单测。
-- **背景**：ClawHub 0.3.4 扫描的 SkillSpector `LP1` 指出该环境变量可形成条件式代码加载；本版按该真实风险修正，不把扫描项当作纯误报。
+## 0.4.2 · 2026-11-10 · 入口闸门 vendored（只吃契约，不解图）
 
-## 0.3.4 · 2026-11-08 · 安全扫描可解释性
+- **新增 `scripts/entry_gate.py`**（与 `lis-skill-bus/lib/entry_gate.py` 同源 vendor，纯 stdlib）：统一退出码 `20` 缺 reader、`21` 缺 bus、`22` 契约无效、`23` 图纸输入、`24` 证据不足。
+- **`--check-deps` 改为稳定码**：齐全 `0`，缺 `cad-file-reader>=0.41.0` 返回 `20`，缺 `lis-skill-bus>=0.1.11` 返回 `21`，并打印安装命令。
+- **图纸入口封死**：DWG/DXF/DWT 直接退出 `23`，打印固定中文提示；删除 `CAD_ALLOW_DIRECT` 等“开发直读”说法，不提供任何直读逃生开关。
+- **SKILL.md** 顶部新增退出码表与固定提示；`manifest.scripts` 登记 `scripts/entry_gate.py`。
 
-- **前置技能边界更明确**：SKILL.md 不再把 `cad-file-reader` 的扫描命令写成由本技能执行的步骤，改为接口顺序说明；被测图命令与参数仍完整保留在 README，实际执行责任不变。
-- **声明工具范围**：frontmatter 增加 `allowed-tools: Read, Write, Bash`；正文说明只读契约/示例、只写本地产物、不联网。
-- **减少静态扫描误报**：测试夹具不再复制整个进程环境，只透传运行所需的少量变量；`pyboot.py` 改用普通 `import json` 与显式流对象。
-- **回归**：新增工具范围声明测试，合计 63 项。
+## 0.4.1 · 2026-11-09 · 统一 contract_support 与 site_handoff
 
-## 0.3.3 · 2026-11-08 · 分发一致性与入口指引
+- **统一支撑层**：`--check-deps` 改用 `contract_support.check_deps()`（版本门槛 0.41.0 / 0.1.11）；`run_manifest` 改用 `contract_support.run_manifest()`，固定 `entry_policy=contract-only`、`manual_requires_flag=true`。
+- **新增 `site_handoff.json`**（`specialty=steel`）：成员来自 `member_merge`；坐标 mm→m，缺失写 `null`/`coord_status=missing`；吨位带取上限作为吊装保守重量（`weight_basis=estimate_band_upper`），无吨位写 `weight_t=null`/`weight_basis=unknown`。
+- **manifest 统一**：`requires.skills={cad-file-reader>=0.41.0, lis-skill-bus>=0.1.11}`，`entry_policy=contract-only`。
+- **验证**：`tests/test_steel_tonnage.py` 49 项、`tests/test_entry_gate.py` 7 项全 PASS。
 
-- **修 SkillHub 包完整性扣分**：平台评估指出 `manifest.json` 声明了轻量包内不存在的两个 `.cmd`。SkillHub 实测拒收 `.cmd` 与 `.png`（400），因此把 `.cmd` 从必需 `scripts` 移到 `scripts_windows_optional`，清单不再声明“必须存在”；GitHub/ClawHub 完整包照旧带 `.cmd`，Windows 无 `.cmd` 时用 `py -3 scripts\steel_tonnage.py`。
-- **新增 `--check-package`**：按 `manifest.json` 的 `entry/scripts/references/tests/examples` 逐项核对文件是否在包内，缺文件退出 2；Windows 可选入口缺失只提示不计错。发布前和解包后都能自查，避免清单与包内容再次漂移。`--package-root` 可指向任意包目录。
-- **入口选择前置**：SKILL.md 增加“入口怎么选”表，把体检、已有契约、正式链路、手工契约四种起手式集中到一屏；另加 5 条常见问题，减少首次使用的选择成本。
-- **文档同步**：REPORT/README 版本号、测试数（62 项）、Windows `.cmd` 说明与三平台分发口径一致。
+## 0.4.0 · 2026-11-09 · 主门闸：正式量只走 bus 契约
 
-## 0.3.2 · 2026-11-08 · 运行时与前置校验修复
+- **BREAKING：文件入口必须显式授权**。`--steel`/位置参数不再默认可用，缺少 `--allow-manual` 时直接退出 3，不产出任何文件。
+- **正式量只认 bus 契约**：新增 `--from-contract <contract_id>` + `--project <项目>`，按 `contract_id` 从 `lis-skill-bus` 取契约；取不到退出 1，来源不是 reader/bus 退出 3，契约版本不符退出 4。不退回本地文件，也不另开解析路径。
+- **文件入口强制降级**：走 `--steel`/位置参数时，即使 JSON 自称 `provenance=reader` 且带 `contract_id`，也一律改写为 `provenance=manual`、`formal_ledger_eligible=false`、`final_quantity=false`，不能进正式台账。
+- **新增溯源字段**：输出固定带 `provenance`、`contract_id`、`source_sha256`、`contract_sha256`、`reader_version`、`formal_ledger_eligible`、`run_manifest`，报告头部同步说明来源与降级状态。
+- **代码闸门落地**：新增 `scripts/contract_guard.py`（`guard_contract` 调用点），统一校验契约版本、来源和必需 section，替换原先分散在入口的隐式判断。
+- **文案纠正**：`--check-deps` 与报告里的“已有契约计算不受影响”改为“文件契约必须加 `--allow-manual`，结果按 manual 降级，不是正式量”。
+- **测试**：新增 `tests/test_entry_gate.py` 入口闸门 7 项（`--check-deps` 齐全、缺开关 exit 3、`--allow-manual` 降级、伪造 reader 拒绝、bus 缺契约 exit 1、`cad-contract/v0` 拒绝、正常 reader 契约），旧合成单测 49 项继续全绿。
 
-- **修 `runtime_env.sh` 解释器解析**：候选解释器改为逐项 `-x` 校验，glob 未命中不再把字面量当路径；优先 3.10+，只有 3.9 时降级运行并在 stderr 提示一次；macOS 自带 bash 3.2 在 `set -u` 下展开空数组的问题已规避。
-- **修 `.sh` 入口静默失败**：`steel_tonnage.sh` 与 `gangjiegou_statesync.sh` 现在检查 `runtime_env.sh` 返回值；找不到 Python 时退出 2 并给出安装/指定路径提示，不再出现 `exec: : not found`。`steel_tonnage.sh` 也统一走 `runtime_env.sh`，不再硬编码 `python3`。
-- **`--check-deps` 校验版本**：不再只看目录是否存在。`cad-file-reader` 按 `manifest.json`/`_meta.json`/`SKILL.md` 读版本并要求 ≥0.39.2，同时检查 `packs/steel-geometry`；`lis-skill-bus` 要求 ≥0.1.9。版本过低时退出 1，报告逐项给出当前值、最低要求和升级提示。
-- **报告前置行同步**：`--validate` 与吨位报告里的前置探测行改为显示版本号与“正式链路可用/不可用”，与 `--check-deps` 口径一致。
-- **Windows 入口补齐**：新增 `scripts/steel_tonnage.cmd`，并在 SKILL.md 注明无 `python3` 时改用 `py -3` / `python`；SkillHub 轻量包只保留 `.sh`/`.py`，GitHub 完整包含 `.cmd`。
-- **测试**：新增 5 项 shell 入口回归（缺 Python 干净退出、版本过低提示、statesync 不 exec 空路径、正常路径可跑、`set -u` 下仍可 source）与 5 项前置版本校验单测；合计 59 项。
+旧命令迁移：
+
+```bash
+# 旧写法（0.4.0 起退出 3，不产文件）
+python3 scripts/steel_tonnage.py --steel a.steel.json --out-prefix out
+
+# 手工降级（结果 provenance=manual、final_quantity=false，不是正式量）
+python3 scripts/steel_tonnage.py \
+  --steel a.steel.json --allow-manual --out-prefix out
+
+# 正式量（契约由 cad-file-reader 产出并经 lis-skill-bus 发布）
+python3 scripts/steel_tonnage.py \
+  --from-contract <contract_id> --project 项目 --out-prefix out
+```
+
+## 0.3.8 · 2026-11-09 · 常驻注入瘦身
+
+- **description 精简**：技能目录注入的 description 压到 ≤45 字，保留原有触发词与「不做什么」边界；SKILL.md 正文与算法口径未变。
+
+## 0.3.2 · 2026-11-09 · 常驻注入瘦身
+
+- **description 精简**：技能目录注入的 description 压到 ≤45 字，保留原有触发词与「不做什么」边界；SKILL.md 正文与算法口径未变。
 
 ## 0.3.1 · 2026-11-08 · 技能层瘦身与发布完整性
 
@@ -109,3 +125,7 @@
 - 消费 `members[].code/name` 建立构件归并台账，合并实例数、截面集合与显式长度证据；编号冲突、跨系统冲突或无法映射项进入复核清单。
 - v0.1 当时明确暂不支持螺栓/锚栓/节点板计数、涂装与防火表面积。
 - 合成数据单测 31 项全绿；牌号/归并合成冒烟通过，输出 JSON/MD/CSV 同步。
+
+## 0.4.5（2026-11-18）— 系列蓝色图标
+
+- 挂载系列蓝色图标（与 cad-suite 同一设计语言，SkillHub 图标接口上传）。

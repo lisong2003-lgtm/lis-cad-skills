@@ -1,5 +1,7 @@
 # Structural Geometry / 结构识图中间数据包
 
+版本：0.41.0
+
 本包把结构施工图读成“专项算量可复核”的结构/配筋/节点/洞口识图候选：结构平面、配筋图、基础图、楼梯、节点详图、结构说明。
 
 只做识图证据，不做混凝土/钢筋算量；钢筋直径等级、锚固、搭接和洞口加强只出候选，最终数量交给 `tujian-suanliang` 或结构专项 skill。
@@ -11,16 +13,19 @@
 ## 快速审计
 ```bash
 scripts/cad_scan.sh 结构图.dwg --with-mtext --with-insert \
-  --with-geom --with-geom-layer --detail-json 结构详情.json --format json -o 结构扫描
+  --with-geom --with-geom-layer --with-block-expand \
+  --detail-json 结构详情.json --format json -o 结构扫描
 scripts/cad_structural_geometry.sh 结构详情.json --out-dir 结构识图
 ```
 
-输入必须是 `cad_scan --with-mtext --with-insert --with-geom --with-geom-layer` 的详情 JSON。
+输入必须是 `cad_scan --with-mtext --with-insert --with-geom --with-geom-layer --with-block-expand` 的详情 JSON。`--with-block-expand` 把模型空间直画实体和 INSERT 块内 LINE/LWPOLYLINE 写入 `block_geometry[].segments[]`，默认最多 200000 段；截断或异常写 review，不中断整批。未开块展开时结构输出仍可出语义图层候选，并追加 `block_geometry_unavailable` 复核项，不伪造块内几何。
 
 输出：
-- `*.structural.json`：结构识图候选与证据。
+- `*.structural.json`：结构识图候选与证据；新增 `structural_geometry[]` 的 `category=raw_geometry` 行、`blocks[]`、`units`、`review[]`。
 - `*.structural.md`：可读复核报告。
 - `*.structural.csv`：候选台账。
+
+原始块几何保留 6 位坐标和 `handle/source_block/entity_kind`；块基点、handle 缺失只进 review，不补造。语义图层行 `source=semantic_layer`、`handle=null`；块内行 `source=modelspace` 或 `block:<块名>`。
 
 ## 识别范围
 - 图纸类型：结构/梁/板/柱/墙平面图、配筋图、基础图、楼梯详图、节点详图、柱表、结构说明。

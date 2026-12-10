@@ -1,5 +1,7 @@
 # Landscape Geometry / 园林景观识图中间数据包
 
+版本：0.41.0
+
 本包把园林/景观施工图（种植总图、苗木表、铺装、硬景、水景、家具图纸）读成“园林专项可复核”的识图候选。
 
 只做识图和证据提取，不输出苗木数量、铺装面积、土方量、材料量、造价或结算量；`contract.final_quantity=false`。
@@ -37,6 +39,24 @@ scripts/cad_landscape_geometry.sh 景观详情.json --out-dir 园林识图
 ```
 
 输入必须是 `cad_scan --with-geom --with-geom-layer` 的详情 JSON（带图层原图效果最佳；t3 精简版图层名为空时苗木图例仍可识别，铺装闭合域降级为 review）。需要块定义内部几何时加 `--with-block-geom`（DXF 优先，DWG 需先转 DXF）。
+
+### DXF 块内铺装 / 块引用回退（0.41.0）
+
+```bash
+# 只读 DXF 即可；无 cad_scan 详情 JSON 也能运行
+scripts/cad_landscape_geometry.sh --block-paving 景观图.dxf \
+  --block-refs 景观图.dxf --out-dir 园林识图
+
+# 也可与详情 JSON 并用：位置参数继续做常规园林识图
+scripts/cad_landscape_geometry.sh 景观详情.json \
+  --block-paving 景观图.dxf --out-dir 园林识图
+```
+
+- `--block-paving`：递归展开 INSERT，按铺装块名/图层 token 提取 LINE/POLYLINE/LWPOLYLINE/HATCH/ARC，输出 `paving_rings[]`（点串、`point_count`、`area_drawing_units2`、`source_block`、`layer`、`bbox`）。
+- `--block-refs`：只读模型空间顶层 INSERT，输出 `block_refs[]`（块名、坐标、图层）；不展开嵌套、不做缩放。
+- 两参数都可重复传多个 DXF；无位置参数时按 `<stem>.landscape.json/md/csv` 落盘。
+- 块内铺装固定 P3：`confidence=0.4`、`final_quantity=false`、`review_note=块内推定`，全部进入契约 `review_candidates[]`。面积只写图纸单位平方 `area_drawing_units2`，不是 m²，不进入主线工程量。
+- 旧实现（`yuanlin_qty` 0.4.37）与新实现按线段多重集、环点数、环面积做等价回归；真实 DWG 默认只做本机只读聚合验证；未经用户明确范围、字节与同意，不交云端，不把原图路径写进输出或证据。
 
 ## 识别范围
 - 图纸类型：种植总平面、苗木表、景观总平面、铺装平面/详图、硬景详图。

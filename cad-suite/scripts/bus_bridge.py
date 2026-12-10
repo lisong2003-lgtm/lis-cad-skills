@@ -20,6 +20,9 @@ import subprocess
 import sys
 from pathlib import Path
 
+import qty_dispatch as qd
+import skill_locator as sl
+
 _HERE = Path(__file__).resolve().parent
 _SUITE = _HERE.parent
 CODEX_HOME = Path(os.environ.get("CODEX_HOME", Path.home() / ".codex"))
@@ -27,36 +30,14 @@ CODEX_HOME = Path(os.environ.get("CODEX_HOME", Path.home() / ".codex"))
 
 def find_bus_dir() -> Path | None:
     """定位 bus 根目录；scripts/ 缺失也能探测（根目录 SKILL.md/manifest/skillbus.py）。"""
-    env_home = os.environ.get("SKILLBUS_HOME", "").strip()
-    cands: list[Path] = []
-    if env_home:
-        cands.append(Path(env_home).expanduser())
-    cands += [
-        enum_dir / "lis-skill-bus"
-        for enum_dir in (
-            CODEX_HOME / "mcp_servers",
-            CODEX_HOME / "skills" / ".skillbus",
-            CODEX_HOME / "skills",
-            _SUITE / "modules",
-            Path.home() / ".workbuddy" / "skills",
-            Path.home() / "Documents" / "GitHub" / "lis-cad-skills",
-        )
-    ]
-    seen: set[str] = set()
-    for d in cands:
+    extra = (CODEX_HOME / "mcp_servers", CODEX_HOME / "skills" / ".skillbus")
+    for d in sl.candidate_skill_dirs("lis-skill-bus", suite_dir=_SUITE, extra_roots=extra):
         try:
-            r = d.resolve()
+            if d.is_dir() and ((d / "SKILL.md").is_file()
+                               or (d / "skillbus.py").is_file()):
+                return d.resolve()
         except OSError:
             continue
-        key = str(r)
-        if key in seen:
-            continue
-        seen.add(key)
-        if not d.is_dir():
-            continue
-        # 根目录兜底：即使没有 scripts/，只要有 SKILL.md 或 skillbus.py 就算命中
-        if (d / "SKILL.md").is_file() or (d / "skillbus.py").is_file():
-            return d
     return None
 
 
@@ -72,7 +53,8 @@ def find_bus_client() -> Path | None:
 
 
 def _state_dir_arg(state_dir: str | None) -> dict[str, str]:
-    env = dict(os.environ)
+    # 复用统一模块定位环境，确保 @namespace/<slug> 里的 bus 与 suite 使用同一份。
+    env = qd.child_env()
     if state_dir:
         env["SKILLBUS_STATE_DIR"] = str(Path(state_dir).resolve())
     return env

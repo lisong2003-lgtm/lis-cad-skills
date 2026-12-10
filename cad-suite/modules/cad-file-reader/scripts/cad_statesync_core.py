@@ -27,6 +27,14 @@ import sys
 import time
 from pathlib import Path
 
+try:  # 脚本目录不在 sys.path 时（被当独立引导模块导入）退化为直接写 stderr
+    from cad_common import swallow  # noqa: F401
+except ImportError:  # pragma: no cover
+    def swallow(where, exc):  # type: ignore[misc]
+        import sys as _sys
+        _sys.stderr.write(f"[降级] {where}：{type(exc).__name__}\n")
+
+
 
 def _now() -> str:
     return time.strftime("%Y-%m-%dT%H:%M:%S%z")
@@ -155,7 +163,7 @@ class Core:
         if "qto_spec" not in contract and isinstance(entry.get("contract"), dict) \
                 and entry["contract"].get("schema") == "qto-project/v1":
             contract = entry["contract"]
-        return {
+        wrapped = {
             "_id": f"{skill}:{project}:{building}:{floor}:{int(time.time() * 1000)}",
             "schema": "cad-contract/v1",
             "spec": "qto-project/v1",
@@ -172,6 +180,19 @@ class Core:
             "contract": contract,
             "review": {"review_required": False, "tier": "confirmed_evidence", "reason": []},
         }
+        # 顶层同步 contract_id/provenance/单位：下游 guard 与 site/算量只读顶层，
+        # 不能要求每个技能再解一层 contract 外壳。
+        inner = contract if isinstance(contract, dict) else {}
+        nested = inner.get("contract") if isinstance(inner.get("contract"), dict) else {}
+        for key in ("contract_id", "provenance", "coordinate_unit", "unit_scale"):
+            val = inner.get(key)
+            if val is None:
+                val = nested.get(key)
+            if val is None:
+                val = entry.get(key)
+            if val is not None:
+                wrapped[key] = val
+        return wrapped
 
     def push_fallback(self, project: str, building: str, floor: str,
                       entry: dict, skill: str) -> dict:
@@ -286,8 +307,8 @@ class Core:
                 print(f"{self.log_prefix} 已推送 bus：{client}")
                 try:
                     print(r.stdout.strip())
-                except Exception:
-                    pass
+                except Exception as exc:  # noqa: BLE001 - 记录后降级，由 swallow() 记账
+                    swallow("cmd_push", exc)
                 return 0
             result = self.push_fallback(args.project, args.building, args.floor,
                                         entry, args.skill)

@@ -1,17 +1,12 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """steel_tonnage 钢结构吨位估算测试（合成数据）。"""
-import contextlib
 import csv
-import io
 import json
-import os
-import subprocess
 import sys
 import tempfile
 import unittest
 from pathlib import Path
-from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import steel_tonnage as S  # noqa: E402
@@ -643,179 +638,6 @@ class TestTotalCaliberAndValidate(unittest.TestCase):
             self.assertIn("输入无证据", md)
             self.assertIn("`connections[]` 为空", md)
             self.assertIn("`finishes[]` 为空", md)
-
-
-class TestPrerequisites(unittest.TestCase):
-    """前置探测必须校验版本，不能只看目录存在。"""
-
-    def test_version_compare(self):
-        self.assertTrue(S._version_at_least("0.1.10", "0.1.9"))
-        self.assertTrue(S._version_at_least("0.39.2", "0.39.2"))
-        self.assertTrue(S._version_at_least("1.0", "1.0.0"))
-        self.assertFalse(S._version_at_least("0.1.6", "0.1.9"))
-        self.assertFalse(S._version_at_least("0.39.1", "0.39.2"))
-        self.assertFalse(S._version_at_least(None, "0.1.9"))
-        self.assertFalse(S._version_at_least("dev", "0.1.9"))
-
-    def test_skill_version_sources(self):
-        with tempfile.TemporaryDirectory() as td:
-            td = Path(td)
-            self.assertIsNone(S._skill_version(str(td)))
-            (td / "_meta.json").write_text('{"version": "0.1.10"}', encoding="utf-8")
-            self.assertEqual(S._skill_version(str(td)), "0.1.10")
-            (td / "manifest.json").write_text('{"version": "0.39.6"}', encoding="utf-8")
-            self.assertEqual(S._skill_version(str(td)), "0.39.6")
-            (td / "manifest.json").unlink()
-            (td / "_meta.json").unlink()
-            (td / "SKILL.md").write_text("---\nname: x\nversion: v0.2.1\n---\n",
-                                         encoding="utf-8")
-            self.assertEqual(S._skill_version(str(td)), "0.2.1")
-
-    def _make_skills(self, td: Path, cad_version: str, bus_version: str,
-                     steel_pack: bool = True):
-        cad = td / "cad-file-reader"
-        bus = td / "lis-skill-bus"
-        (cad / "scripts").mkdir(parents=True)
-        (bus / "scripts").mkdir(parents=True)
-        (cad / "manifest.json").write_text(
-            json.dumps({"version": cad_version}), encoding="utf-8")
-        (bus / "_meta.json").write_text(
-            json.dumps({"version": bus_version}), encoding="utf-8")
-        if steel_pack:
-            (cad / "packs" / "steel-geometry").mkdir(parents=True)
-        return cad, bus
-
-    def _status(self, cad: Path, bus: Path) -> dict:
-        env = {"CAD_FILE_READER_HOME": str(cad), "SKILLBUS_HOME": str(bus)}
-        with mock.patch.dict(os.environ, env, clear=False):
-            return S.prerequisites_status()
-
-    def test_ready_only_when_versions_and_pack_ok(self):
-        with tempfile.TemporaryDirectory() as td:
-            cad, bus = self._make_skills(Path(td), "0.39.6", "0.1.10")
-            st = self._status(cad, bus)
-            self.assertTrue(st["ready_for_formal_pipeline"], st)
-            self.assertEqual(st["cad_file_reader"]["version"], "0.39.6")
-            self.assertTrue(st["cad_file_reader"]["steel_pack"])
-            self.assertIsNone(st["install_hint"])
-
-    def test_old_bus_is_not_ready(self):
-        with tempfile.TemporaryDirectory() as td:
-            cad, bus = self._make_skills(Path(td), "0.39.2", "0.1.6")
-            st = self._status(cad, bus)
-            self.assertFalse(st["ready_for_formal_pipeline"])
-            self.assertFalse(st["lis_skill_bus"]["version_ok"])
-            self.assertIn("lis-skill-bus>=0.1.9", st["install_hint"])
-            self.assertIn("0.1.6", st["install_hint"])
-            text = S.format_prerequisites(st)
-            self.assertIn("正式链路可用：否", text)
-
-    def test_old_cad_or_missing_pack_is_not_ready(self):
-        with tempfile.TemporaryDirectory() as td:
-            cad, bus = self._make_skills(Path(td), "0.38.9", "0.1.10")
-            self.assertFalse(self._status(cad, bus)["ready_for_formal_pipeline"])
-        with tempfile.TemporaryDirectory() as td:
-            cad, bus = self._make_skills(Path(td), "0.39.6", "0.1.10",
-                                         steel_pack=False)
-            st = self._status(cad, bus)
-            self.assertFalse(st["ready_for_formal_pipeline"])
-            self.assertIn("packs/steel-geometry", st["install_hint"])
-
-
-class TestBusContract(unittest.TestCase):
-    """正式契约必须能识别 bus 包装，并核对 cad-file-reader 来源。"""
-
-    def _raw(self):
-        return steel_json(
-            sections=[sec("tube", "Φ1200x50")],
-            members=[{"code": "Z1", "evidence": [{"text": "Z1 Φ1200x50 L=4500"}]}])
-
-    def _wrap(self, producer="cad-file-reader", contract=None):
-        return {
-            "schema": "cad-contract/v1",
-            "_id": "cad-file-reader:项目:1:3:1",
-            "project_key": {"project": "项目", "building": "1", "floor": "3",
-                            "specialty": "钢结构"},
-            "producer": {"skill": producer, "final_quantity": False},
-            "source": {"file": "结构图.dwg", "sha256": "abc123"},
-            "contract": contract if contract is not None else self._raw(),
-        }
-
-    def test_wrapped_contract_builds_with_bus_provenance(self):
-        with tempfile.TemporaryDirectory() as td:
-            td = Path(td)
-            p = td / "bus.json"
-            p.write_text(json.dumps(self._wrap()), encoding="utf-8")
-            S.build(str(p), str(td / "ton"))
-            out = json.loads((td / "ton.json").read_text(encoding="utf-8"))
-            src = out["contract_source"]
-            self.assertEqual(src["origin"], "lis-skill-bus")
-            self.assertEqual(src["producer_skill"], "cad-file-reader")
-            self.assertEqual(src["project_key"]["floor"], "3")
-            md = (td / "ton.md").read_text(encoding="utf-8")
-            self.assertIn("契约来源：lis-skill-bus", md)
-
-    def test_non_recognition_producer_is_rejected(self):
-        with tempfile.TemporaryDirectory() as td:
-            td = Path(td)
-            p = td / "bus.json"
-            p.write_text(json.dumps(self._wrap(producer="gangjiegou")),
-                         encoding="utf-8")
-            err = io.StringIO()
-            with self.assertRaises(SystemExit) as cm:
-                with contextlib.redirect_stderr(err):
-                    S.build(str(p), str(td / "ton"))
-            self.assertEqual(cm.exception.code, 2)
-            self.assertIn("producer.skill", err.getvalue())
-
-    def test_wrapper_with_wrong_inner_schema_is_rejected(self):
-        with tempfile.TemporaryDirectory() as td:
-            td = Path(td)
-            p = td / "bus.json"
-            bad = self._raw()
-            bad["schema"] = "cad-steel-tonnage/v0.2"
-            p.write_text(json.dumps(self._wrap(contract=bad)), encoding="utf-8")
-            err = io.StringIO()
-            with self.assertRaises(SystemExit) as cm:
-                with contextlib.redirect_stderr(err):
-                    S.build(str(p), str(td / "ton"))
-            self.assertEqual(cm.exception.code, 2)
-            self.assertIn("contract.schema", err.getvalue())
-
-    def test_validate_accepts_wrapped_contract(self):
-        with tempfile.TemporaryDirectory() as td:
-            td = Path(td)
-            p = td / "bus.json"
-            p.write_text(json.dumps(self._wrap()), encoding="utf-8")
-            report = S.validate_path(str(p))
-            self.assertNotEqual(report["status"], "error")
-            self.assertEqual(report["contract_source"]["origin"], "lis-skill-bus")
-
-    def test_from_bus_fails_closed_without_bus(self):
-        cmd = [sys.executable, str(Path(__file__).resolve().parents[1] / "steel_tonnage.py"),
-               "--from-bus", "--project", "项目", "--out-prefix",
-               str(Path(tempfile.mkdtemp()) / "ton")]
-        env = dict(os.environ)
-        env["SKILLBUS_DISABLE"] = "1"
-        run = subprocess.run(cmd, capture_output=True, text=True, env=env)
-        self.assertEqual(run.returncode, 2, run.stdout + run.stderr)
-        self.assertIn("lis-skill-bus 不可用", run.stdout + run.stderr)
-
-
-class TestFormalChainDocs(unittest.TestCase):
-    """文档必须把 bus 写成正式入口，且不得出现算量侧识图命令。"""
-
-    def _text(self, name):
-        return (Path(__file__).resolve().parents[2] / name).read_text(encoding="utf-8")
-
-    def test_formal_docs_require_bus_and_from_bus_entry(self):
-        for name in ("SKILL.md", "README.md", "README.en.md"):
-            text = self._text(name)
-            self.assertIn("lis-skill-bus", text, name)
-            self.assertIn("--from-bus", text, name)
-            self.assertNotIn("cad_scan.sh", text, name)
-            self.assertNotIn("cad_steel_geometry.sh", text, name)
-            self.assertNotIn("skills/cad-file-reader/scripts/cad_statesync.sh", text, name)
 
 
 if __name__ == "__main__":

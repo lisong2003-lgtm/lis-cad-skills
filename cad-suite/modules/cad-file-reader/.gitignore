@@ -1,0 +1,7 @@
+__pycache__/
+*.pyc
+work/
+cad-self-test-report.json
+cad-self-test-report.md
+.patch-backup-*/
+.DS_Store

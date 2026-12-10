@@ -100,7 +100,7 @@ PACKS = {
 }
 
 from cad_contract import contractize_payload
-from cad_common import compact, load_rules, match_rule
+from cad_common import common_pattern, compact, load_rules, match_rule
 
 
 def data_file_name(data, value):
@@ -190,7 +190,7 @@ def drawing_type_candidates(records, rules):
 
 
 def scale_unit_audit(records, rules):
-    scale_re = re.compile(rules.get("scale_pattern") or r"1\s*[:：]\s*\d{1,4}")
+    scale_re = re.compile(rules.get("scale_pattern") or common_pattern("scale_pattern"))
     unit_patterns = rules.get("unit_patterns") or {}
     grouped = {}
     for rec in records:
@@ -374,6 +374,8 @@ def build_parser():
     parser.add_argument("inputs", nargs="+")
     parser.add_argument("--pack", required=True, choices=sorted(PACKS.keys()))
     parser.add_argument("--out-dir", default="深化识图")
+    parser.add_argument("--drawing-unit", default="", choices=["", "mm", "m"],
+                        help="原图坐标单位；DWG 读不到 $INSUNITS 时显式声明，写入契约 coordinate_unit")
     return parser
 
 
@@ -392,6 +394,8 @@ def main():
         if not src.exists():
             raise FileNotFoundError(src)
         payload = analyze_file(src, rules, cfg)
+        if args.drawing_unit:
+            payload["coordinate_unit"] = args.drawing_unit
         payload = contractize_payload(payload, source=src.name)
         jp = out_dir / f"{src.stem}.{cfg['suffix']}.json"
         mp = out_dir / f"{src.stem}.{cfg['suffix']}.md"

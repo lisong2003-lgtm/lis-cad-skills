@@ -1,3 +1,3 @@
 #!/usr/bin/env bash
-# cad_oda_install.sh — 检查 / 自动安装 ODA File Converter（DWG→DXF 转换器，天正图必需）。
+# ODA File Converter 检查与安装（DWG→DXF 唯一能保住代理对象与块名的通道）。
 exec python3 "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/run_cad.py" cad_oda_install "$@"

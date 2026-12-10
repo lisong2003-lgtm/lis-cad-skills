@@ -27,6 +27,9 @@ import subprocess
 import sys
 from pathlib import Path
 
+import qty_dispatch as qd
+import skill_locator as sl
+
 DEFAULT_BUDGET = 45.0
 
 # 专业 → (几何提取脚本, 几何产物后缀)
@@ -51,14 +54,11 @@ SPEC_SCORE_MIN = 2
 
 # ---------------------------------------------------------------- 定位依赖
 def find_skill(skill: str, sub: str = "scripts") -> Path:
-    suite_modules = Path(__file__).resolve().parents[1] / "modules"
-    for base in (suite_modules,
-                 Path.home() / ".workbuddy" / "skills",
-                 Path.home() / ".codex" / "skills"):
-        p = base / skill / sub
-        if p.is_dir():
-            return p
-    raise FileNotFoundError(f"找不到 skill：{skill}（请先安装）")
+    root = sl.find_skill_dir(skill, suite_dir=Path(__file__).resolve().parents[1],
+                             required=("SKILL.md",))
+    if root and (root / sub).is_dir():
+        return root / sub
+    raise FileNotFoundError(f"找不到 skill：{skill}（请先安装到技能目录或设置 SKILLS_HOME）")
 
 
 # ---------------------------------------------------------------- 专业判定
@@ -174,7 +174,7 @@ def run_scan(dwg: Path, workdir: Path, cfr: Path, budget: float) -> Path:
          "--detail-json", str(detail), "--with-geom", "--with-geom-layer",
          "--budget", str(budget), "--format", "json",
          "-o", str(workdir / f"{dwg.stem}_scan")],
-        capture_output=True, text=True, timeout=max(600, budget * 8))
+        capture_output=True, text=True, timeout=max(600, budget * 8), env=qd.child_env())
     if r.returncode != 0 or not detail.exists():
         raise RuntimeError(f"识图失败: {_fail_tail(r)}")
     return detail
@@ -185,39 +185,43 @@ def run_geometry(detail: Path, spec: str, workdir: Path, cfr: Path) -> Path:
     geo = workdir / f"{detail.stem}_geo"
     r = subprocess.run(
         [sys.executable, str(cfr / script), str(detail), "--out-dir", str(geo)],
-        capture_output=True, text=True, timeout=1800)
+        capture_output=True, text=True, timeout=1800, env=qd.child_env())
     out = geo / f"{detail.stem}.{suffix}.json"  # 提取器命名 = 输入stem.后缀
     if r.returncode != 0 or not out.exists():
         raise RuntimeError(f"{spec}几何提取失败: {_fail_tail(r)}")
     return out
 
 
-def run_steel(steel_json: Path, workdir: Path, tujian: Path) -> dict | None:
-    prefix = workdir / f"{steel_json.stem}_steel"
-    r = subprocess.run(
-        [sys.executable, str(tujian / "steel_tonnage.py"),
-         "--steel", str(steel_json), "--out-prefix", str(prefix)],
-        capture_output=True, text=True, timeout=600)
-    out = Path(str(prefix) + ".json")
-    if r.returncode != 0 or not out.exists():
-        raise RuntimeError(f"steel_tonnage 失败: {_fail_tail(r)}")
+def run_steel(steel_json: Path, workdir: Path, tujian: Path | None = None) -> dict | None:
+    """钢结构吨位带：0.4.0 起改由 gangjiegou-suanliang 的 steel_tonnage.py 消费契约。
+
+    老实现调的是 tujian 的 `steel_tonnage.py --steel`，tujian 0.9.44 已无此脚本；
+    钢结构实现只在 gangjiegou-suanliang，走 qty_dispatch 统一注入闸门环境。
+    """
+    import qty_dispatch as qd  # noqa: PLC0415
+    rec = qd.qty_gangjiegou(steel_json, workdir, steel_json.stem.replace(".steel", ""))
+    out = Path(str(rec.get("out") or "") + ".json")
+    if rec.get("status") != "ok" or not out.exists():
+        raise RuntimeError(f"steel_tonnage 失败(退出码 {rec.get('code')}): {rec.get('error')}")
     d = json.loads(out.read_text(encoding="utf-8"))
     return {"total_t": d.get("total_t"), "length_basis": d.get("length_basis"),
             "rows": len(d.get("rows") or [])}
 
 
-def run_pipe(mun_json: Path, workdir: Path, anz: Path) -> dict | None:
-    prefix = workdir / f"{mun_json.stem}_pipe"
-    r = subprocess.run(
-        [sys.executable, str(anz / "municipal_pipe_length.py"),
-         "--municipal", str(mun_json), "--out-prefix", str(prefix)],
-        capture_output=True, text=True, timeout=600)
-    out = Path(str(prefix) + ".json")
-    if r.returncode != 0 or not out.exists():
-        raise RuntimeError(f"municipal_pipe_length 失败: {_fail_tail(r)}")
+def run_pipe(mun_json: Path, workdir: Path, anz: Path | None = None) -> dict | None:
+    """市政管长：0.4.0 起改由 shizheng-suanliang 的 municipal_qty.py 消费契约。
+
+    老实现调 anzhuang 的 `municipal_pipe_length.py --municipal`，市政已独立成技能，
+    anzhuang 0.4.38 不再提供该脚本。
+    """
+    import qty_dispatch as qd  # noqa: PLC0415
+    rec = qd.qty_shizheng(mun_json, workdir, mun_json.stem.replace(".municipal", ""))
+    out = Path(str(rec.get("out") or "") + ".json")
+    if rec.get("status") != "ok" or not out.exists():
+        raise RuntimeError(f"municipal_qty 失败(退出码 {rec.get('code')}): {rec.get('error')}")
     d = json.loads(out.read_text(encoding="utf-8"))
     s = d.get("summary") or {}
-    return {"total_m": s.get("总管长m"), "systems": s.get("系统数"),
+    return {"total_m": s.get("总管长m") or s.get("管道延米m"), "systems": s.get("系统数"),
             "rows": len(d.get("rows") or [])}
 
 
@@ -243,7 +247,7 @@ def run_clash_pair(a: Path, b: Path, workdir: Path, clash_script: Path, i: int) 
     prefix = workdir / f"clash_{i}"
     r = subprocess.run(
         [sys.executable, str(clash_script), str(a), str(b), "-o", str(prefix)],
-        capture_output=True, text=True, timeout=1800)
+        capture_output=True, text=True, timeout=1800, env=qd.child_env())
     out = Path(str(prefix))  # cad_clash_check 直接写前缀路径（无 .json 后缀）
     if not out.exists() and Path(str(prefix) + ".json").exists():
         out = Path(str(prefix) + ".json")

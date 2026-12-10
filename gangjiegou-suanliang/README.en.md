@@ -2,9 +2,9 @@
 
 **[English](./README.en.md) | [中文](./README.md)**
 
-**v0.3.7** · Formal entry `--from-bus`: pulls the `cad-file-reader` steel contract through `lis-skill-bus` and turns it into a section spectrum, tonnage estimate band, and member ledger. It does not read or interpret drawings.
+**v0.4.0** · Formal quantities are loaded from `lis-skill-bus` by `contract_id`; the skill converts the `cad-file-reader` steel contract into a section spectrum, tonnage estimate band, and member ledger without reading drawings.
 
-The formal recognition path is fixed: `cad-file-reader -> cad-contract/v1 -> lis-skill-bus -> gangjiegou-suanliang`. Only `cad-file-reader` recognizes drawings, and contracts cross only through `lis-skill-bus`. This skill never reads DWG/DXF/PDF, never calls recognition scripts, and provides no drawing path that bypasses the bus.
+The formal recognition path is fixed: `cad-file-reader -> cad-contract/v1 -> lis-skill-bus -> gangjiegou-suanliang`. This skill never reads DWG/DXF/PDF and does not provide a second recognition path that bypasses `cad-file-reader` or `lis-skill-bus`. `--steel`/a positional file path is a manual entry and requires explicit `--allow-manual`; it is never a formal quantity.
 
 ## Check availability first
 
@@ -15,8 +15,8 @@ python3 scripts/steel_tonnage.py --check-deps
 ```
 
 - Both found: exit 0; the formal recognition path is ready.
-- Either missing: exit 1 and an explicit missing-dependency message. Existing `*.steel.json` files can still be calculated, but a DWG cannot be recognized.
-- `manifest.json` declares `cad-file-reader>=0.39.2 (with cad-file-reader:packs/steel-geometry)` and `lis-skill-bus>=0.1.9` under `requires.skills`.
+- Either missing: exit 20 (no cad-file-reader) or 21 (no lis-skill-bus), an explicit missing-dependency message, and one copyable install command. A DWG cannot be recognized. A file contract can still be calculated only with explicit `--allow-manual`; the result has `final_quantity=false` and is not a formal quantity.
+- `manifest.json` declares `cad-file-reader>=0.41.0 (with cad-file-reader:packs/steel-geometry)` and `lis-skill-bus>=0.1.11` under `requires.skills`.
 
 ## What it does
 
@@ -42,31 +42,45 @@ python3 scripts/steel_tonnage.py --check-deps
 
 ## Quick start
 
-### 1. Formal path (the only entry: lis-skill-bus)
+### 1. Formal recognition path
 
 ```bash
-# Probe prerequisites first; exit 1 when either is missing
+# Probe prerequisites first; exit 20/21 when a dependency is missing
 python3 scripts/steel_tonnage.py --check-deps
 
-# Pull the cad-file-reader contract from the bus and calculate; exit 2 on a miss
-python3 scripts/steel_tonnage.py \
-  --from-bus --project PROJECT --out-prefix steel-tonnage
+# Reuse a matching contract when available; no second drawing parse
+bash scripts/gangjiegou_statesync.sh pull --project PROJECT
 
-# Health check only, no tonnage
+# Otherwise cad-file-reader performs the only drawing recognition
+bash skills/cad-file-reader/scripts/cad_scan.sh drawing.dwg \
+  --with-mtext --with-insert --with-geom --with-geom-layer \
+  --detail-json detail.json --format json -o cad-scan
+
+bash skills/cad-file-reader/scripts/cad_steel_geometry.sh \
+  detail.json --out-dir steel-geometry
+
+# Publish the recognition contract through the bus
+bash skills/cad-file-reader/scripts/cad_statesync.sh push \
+  --entry-file steel-geometry/detail.steel.json --project PROJECT --specialty steel
+
+# Validate first; structural errors exit 2 and never produce tonnage
 python3 scripts/steel_tonnage.py \
-  --from-bus --project PROJECT --validate --report contract-health.json
+  --validate steel-geometry/detail.steel.json --report contract-health.json
+
+# Formal quantity: load by contract_id from the bus and write JSON/MD/CSV
+# contract_id comes from the push output or a bus pull result
+python3 scripts/steel_tonnage.py \
+  --from-contract <contract_id> --project PROJECT --out-prefix steel-tonnage
 ```
 
-`--from-bus` only pulls through `lis-skill-bus`. A miss stops the run instead of falling back to recognition inside this skill. When nothing is available, `cad-file-reader` must perform the single recognition pass and publish the `cad-contract/v1` through the bus; that publish step and its acceptance check belong to the prerequisite skill and are described in `references/bus-contract.md`. This skill never scans drawings or orchestrates scan commands.
-
-### 2. Calculate from an existing contract
+### 2. Load a formal contract from the bus
 
 ```bash
 python3 scripts/steel_tonnage.py \
-  --steel path/to/detail.steel.json --out-prefix /tmp/steel-tonnage
+  --from-contract <contract_id> --project PROJECT --out-prefix /tmp/steel-tonnage
 ```
 
-This is a calculation entry, not a second recognition path. The contract must come from the formal chain or from the supported manual template. Output records `contract_source.origin=lis-skill-bus` for bus contracts or `direct_file` for existing/manual contracts; the latter does not prove the formal recognition chain.
+This is the formal-quantity entry, not a second recognition path. The contract must be produced by the formal chain and stored by `lis-skill-bus`. Saving a bus artifact to a local file and passing it through `--steel` forces the run into manual mode.
 
 ### 3. Manual contract (supported fallback)
 
@@ -75,7 +89,7 @@ When the recognition layer is unavailable, constructing `*.steel.json` by hand i
 ```bash
 python3 scripts/steel_tonnage.py --validate examples/minimal.steel.json
 python3 scripts/steel_tonnage.py \
-  --steel examples/minimal.steel.json --out-prefix /tmp/minimal-ton
+  --steel examples/minimal.steel.json --allow-manual --out-prefix /tmp/minimal-ton
 ```
 
 `examples/minimal.steel.json` is the minimum sample. `examples/README.md` documents required fields, section-to-member matching, millimetre coordinates, and `$`-nested layer names.
@@ -84,7 +98,7 @@ python3 scripts/steel_tonnage.py \
 
 ```bash
 python3 scripts/steel_tonnage.py \
-  --steel path/to/detail.steel.json --out-prefix steel-tonnage \
+  --from-contract <contract_id> --project PROJECT --out-prefix steel-tonnage \
   --length-scenario 4.5 --length-scenario 6 --length-scenario 9
 ```
 
@@ -94,12 +108,13 @@ python3 scripts/steel_tonnage.py \
 
 | Option | Purpose | Exit status |
 |---|---|---|
-| `--check-deps` | Probe `cad-file-reader` / `lis-skill-bus` versions and the steel pack only | 0 when ready, 1 when missing or too old |
-| `--from-bus` | Formal entry: pull a `cad-contract/v1` through the bus, then calculate or health-check; requires `--project` | 0 on success, 2 when the bus is unavailable or misses |
-| `--check-package [--package-root DIR]` | Verify every file listed in `manifest.json` exists in the package | 0 when complete, 2 when a file is missing |
+| `--check-deps` | Probe `cad-file-reader` / `lis-skill-bus` only; print one install command when missing | 0 when ready, 1 when missing |
 | `--validate <json>` | Contract health check only: fields, unmatched members, count-only sections, length evidence, dependencies | 0 when calculable, 2 on structural errors |
 | `--report <json>` | Write the health report as `cad-steel-contract-health/v1` | Follows `--validate` |
-| `--steel <json>` | Calculation input | 0 on success |
+| `--from-contract <id>` | Formal entry: load the contract from `lis-skill-bus` by `contract_id` | 0 on success; missing/source/version errors 1/3/4 |
+| `--project <project>` | Bus project used by `--from-contract` | Follows `--from-contract` |
+| `--steel <json>` | File/manual contract entry; requires `--allow-manual` | 0 on success; 3 without the flag |
+| `--allow-manual` | Explicitly permit a file contract; forces `provenance=manual`, `formal_ledger_eligible=false` | Follows the file entry |
 | `--out-prefix <prefix>` | Output `.json/.md/.csv` prefix | 0 on success |
 | `--length-scenario <m>` | Repeatable length-sensitivity scenario | 0 on success |
 
@@ -129,31 +144,34 @@ Each calculation writes three files:
 - `*.md`: readable review report with recommended total, draft allocation reference, length basis, prerequisite status, and review items at the top.
 - `*.csv`: total band, section bands, member ledger, connection/finish summaries, and section spectrum.
 
-Key fields include `length_basis`, `length_used_m`, `rows`, `spec_rows`, `only_count`, `total_t`, `total_basis`, `total_t_member_level`, `total_t_allocated_estimate`, `member_merge`, `length_scenarios`, `allowance_advice`, `geometry_closure_check`, `prerequisites`, `input_evidence`, and `summary`.
+Key fields include `provenance`, `contract_id`, `source_sha256`, `contract_sha256`, `reader_version`, `formal_ledger_eligible`, `run_manifest`, `length_basis`, `length_used_m`, `rows`, `spec_rows`, `only_count`, `total_t`, `total_basis`, `total_t_member_level`, `total_t_allocated_estimate`, `member_merge`, `length_scenarios`, `allowance_advice`, `geometry_closure_check`, `prerequisites`, `input_evidence`, and `summary`.
 
 When `steel_geometry[]`, `connections[]`, or `finishes[]` is empty, the report says “no evidence in input” so it is not confused with “not implemented”.
 
 ## What it does not do
 
-- It does not scan DWG, DXF, DWT, or PDF files and never calls recognition scripts. Recognition belongs to `cad-file-reader` and crosses `lis-skill-bus`.
+- It does not scan DWG, DXF, DWT, or PDF files. Drawing recognition belongs to `cad-file-reader`.
 - It is not for deepened design, fabrication detailing, cutting lists, settlement, formal pricing, or completion measurement.
 - It does not fill gaps with defaults: missing length/width/thickness, out-of-table sections, or unknown section types are count-only and remain subject to human review.
 - Not supported yet: tonnage for connections other than connection plates, weld tonnage, exact member-to-section mapping and net quantities, grade-based unit-weight adjustment, curved or multipart geometry length, 3D-model coating areas, and fire-rating inference.
 
 ## Dependencies
 
-- Python 3.10+ (recommended); the main calculation entry uses only the standard library and runs on 3.9 as a degraded fallback (covered by 59 tests and the minimal example).
-- Formal recognition: `cad-file-reader>=0.39.2` (with `cad-file-reader:packs/steel-geometry`) and `lis-skill-bus>=0.1.9`.
-- Existing or manual contracts: neither skill is required for calculation.
+- Python 3.10+; the main calculation entry uses only the standard library.
+- Formal recognition: `cad-file-reader>=0.41.0` (with `cad-file-reader:packs/steel-geometry`) and `lis-skill-bus>=0.1.11`.
+- Existing or manual contracts: neither skill is required for calculation, but a file entry requires explicit `--allow-manual` and is not a formal quantity. `--from-contract` requires `lis-skill-bus`.
 
 ## Validation
 
 ```bash
+python3 tests/test_entry_gate.py
 cd scripts/tests
 python3 -m unittest test_steel_tonnage
 ```
 
-v0.3.7 adds **6 unit tests** for bus-contract unwrapping, source validation, fail-closed `--from-bus`, and formal-chain documentation; together with the existing suite that is **70 tests** (60 calculation/contract tests plus 10 shell/package regressions). Coverage includes unit-weight formulas, GB/T 706 lookups, both length bases, no-length fallback, contract rejection, duplicate codes, grade bands, `unknown_grade`, connection-plate tonnage and grade residuals, member-merge review, connection categories, finish fallback, member/allocation totals, coordinate passthrough, `--validate`, length scenarios, dependency version checks, `--check-package`, and clean exit 2 from `.sh` entry points when no Python is available.
+Current v0.4.3 includes **35 entry-gate assertions + 49 synthetic-data unit tests**. The gate tests cover `--check-deps`, manual exit 3, `--allow-manual` downgrade, forged-reader rejection, missing bus contract, `cad-contract/v0` rejection, and a valid reader contract. The 49 existing tests cover unit-weight formulas, GB/T 706 lookups, both length bases, no-length fallback, contract rejection, duplicate codes, grade bands, `unknown_grade`, connection-plate tonnage and grade residuals, member-merge review, connection categories, finish fallback, member/allocation totals, coordinate passthrough, `--validate`, and length scenarios.
+
+Admission boundary: `provenance`/`contract_id` are not cryptographic proof. The current gate prevents accidental bypass, not well-formed forgery. Real verification still needs reader/bus signatures or a `contract_id` whitelist.
 
 Smoke test:
 
@@ -161,7 +179,7 @@ Smoke test:
 cd ../..
 python3 scripts/steel_tonnage.py --validate examples/minimal.steel.json
 python3 scripts/steel_tonnage.py \
-  --steel examples/minimal.steel.json --out-prefix /tmp/minimal-ton
+  --steel examples/minimal.steel.json --allow-manual --out-prefix /tmp/minimal-ton
 ```
 
 ## License

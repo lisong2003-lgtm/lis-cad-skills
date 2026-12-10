@@ -2,9 +2,9 @@
   "name": "cad-suite",
   "slug": "cad-suite",
   "displayName": "CAD 融合流程 · 从图纸到提取数据一条链",
-  "version": "0.3.2",
+  "version": "0.4.9",
   "schema": "cad-suite/manifest-v1",
-  "description": "七技能融合编排层：本地识图、证据与置信契约、图纸关系、跨图聚合、跨专业碰撞、按专业派发算量并出统一台账。final_quantity 恒 false。",
+  "description": "图纸识图、碰撞与算量融合编排，输出候选台账，不替代结算。",
   "platform": [
     "macos",
     "linux",
@@ -14,58 +14,160 @@
   "entry": {
     "skill_md": "SKILL.md",
     "runner": "scripts/suite_run.py",
-    "resync": "scripts/resync_modules.py"
+    "pipeline": "scripts/cad_pipeline.py",
+    "dispatch": "scripts/qty_dispatch.py",
+    "check": "scripts/check_install.py"
+  },
+  "requires": {
+    "cad-file-reader": ">=0.62.1",
+    "lis-skill-bus": ">=0.1.14",
+    "cad-clash-check": ">=0.3.6",
+    "note": "融合包不携带模块源码。每个模块独立安装；scripts/skill_locator.py 支持普通目录、SkillHub @namespace/slug、SKILLS_HOME 多根目录。"
   },
   "red_lines": [
-    "图纸只用本机/挂载盘/NAS，字节不上云",
+    "本地免费模块：图纸只用本机/挂载盘/NAS，字节不上云；云端付费链路仅处理用户主动提交的图纸",
     "样本与公司资料不发布、不上传、不入包",
-    "七个源模块内部一字不改（改的是探测与打包）",
+    "十二个源模块内部一字不改（改的是探测、派发与打包）",
+    "算量只吃 cad-contract/v1：融合层不自己解图、不绕过入口闸门",
     "final_quantity=false：候选+复核清单，不冒充结算量",
     "跨专业校对是 2D 一致性提示，不是 BIM 碰撞检测"
   ],
   "modules": [
     {
       "slug": "cad-file-reader",
-      "role": "识图与契约（18 个识图 pack）",
-      "entry": "modules/cad-file-reader/scripts"
+      "package": "external",
+      "role": "识图与契约（20 个识图 pack）+ cad-contract/v1 封装（cad_statesync.wrap_v1）",
+      "required": [
+        "scripts/cad_scan.py",
+        "scripts/cad_statesync.py",
+        "scripts/install_vendor.sh"
+      ],
+      "optional": false
     },
     {
       "slug": "tujian-suanliang",
-      "role": "土建算量/钢筋吨位/构件校对",
-      "entry": "modules/tujian-suanliang/scripts"
+      "package": "external",
+      "role": "土建算量/钢筋吨位/构件校对（contract-only，入口 qty_core.py）",
+      "required": [
+        "scripts/qty_core.py"
+      ],
+      "optional": false
     },
     {
       "slug": "zhuangshi-suanliang",
-      "role": "装饰算量",
-      "entry": "modules/zhuangshi-suanliang/scripts"
+      "package": "external",
+      "role": "装饰算量（表格入口 decor_qty.py --input；融合层不代造房间/做法表）",
+      "required": [
+        "scripts/decor_qty.py"
+      ],
+      "optional": false
     },
     {
       "slug": "anzhuang-suanliang",
-      "role": "安装算量/市政管长",
-      "entry": "modules/anzhuang-suanliang/scripts"
+      "package": "external",
+      "role": "安装算量（mep_scan --contract → mep_plan）",
+      "required": [
+        "scripts/mep_scan.py",
+        "scripts/mep_plan.py"
+      ],
+      "optional": false
     },
     {
       "slug": "yuanlin-suanliang",
-      "role": "园林算量",
-      "entry": "modules/yuanlin-suanliang/scripts"
+      "package": "external",
+      "role": "园林算量（--landscape 契约）",
+      "required": [
+        "scripts/yuanlin_qty.py"
+      ],
+      "optional": false
+    },
+    {
+      "slug": "shizheng-suanliang",
+      "package": "external",
+      "role": "市政算量（municipal-geometry 契约 → 管道延米/井类/道路面积估算带）",
+      "required": [
+        "scripts/municipal_qty.py"
+      ],
+      "optional": false
+    },
+    {
+      "slug": "gangjiegou-suanliang",
+      "package": "external",
+      "role": "钢结构算量（steel-geometry 契约 → 吨位估算带）",
+      "required": [
+        "scripts/steel_tonnage.py"
+      ],
+      "optional": false
     },
     {
       "slug": "lis-skill-bus",
-      "role": "内部缓存与溯源（无 scripts/ 目录，探测按根目录）",
-      "entry": "modules/lis-skill-bus"
-    },
-    {
-      "slug": "cross",
-      "role": "跨专业校对公共引擎（CLI: cross/compare.py / cross/adapt.py）；0.2.4 起为转发层，实现唯一真相在 cad-clash-check",
-      "entry": "cross",
-      "note": "engine.py / adapt.py 不再自带实现，符号转出 cad-clash-check（clash_engine/clash_adapt）；依赖缺失时报错退出，不静默降级。一致性由 cross/tests/test_cross_parity.py 钉住"
+      "package": "external",
+      "role": "契约缓存与溯源（无 scripts/ 目录，探测按根目录）",
+      "required": [
+        "SKILL.md",
+        "skillbus_client.py"
+      ],
+      "optional": false
     },
     {
       "slug": "cad-clash-check",
+      "package": "external",
       "role": "跨专业碰撞唯一实现：轴格定位、构件三分类、属性冲突与洞口语义",
-      "entry": "modules/cad-clash-check/scripts"
+      "required": [
+        "scripts/clash_engine.py",
+        "scripts/clash_adapt.py"
+      ],
+      "optional": false
+    },
+    {
+      "slug": "tufang-suanliang",
+      "package": "external",
+      "role": "土方算量：earthwork_contract.py 装配原地面与设计面 → volume_calc.py 出挖填量；原地面须由测绘点或地勘孔口标高提供，不进自动派发（缺数据必然 degraded）",
+      "required": [
+        "scripts/earthwork_contract.py"
+      ],
+      "optional": false
+    },
+    {
+      "slug": "cad-block-explode",
+      "package": "external",
+      "role": "可选扩展：按 cad-file-reader 的 block_geometry 炸开指定块输出可编辑副本，源图不改；不识字、不做推断",
+      "required": [
+        "scripts/cad_block_explode.py"
+      ],
+      "optional": true
+    },
+    {
+      "slug": "industrial-drawing-reader",
+      "package": "external",
+      "role": "可选扩展：工业 P&ID 符号/管线拓扑/位号介质提取，输出带 confidence 的 JSON；独立识图入口，不进建筑算量链",
+      "required": [
+        "SKILL.md"
+      ],
+      "optional": true
     }
   ],
+  "stages": [
+    "s0 发现图纸",
+    "s1a 本地识图（cad_scan --detail-json）",
+    "s1b 专业识图（cad_*_geometry 包）",
+    "s1c 契约封装（cad-contract/v1，含 source_sha256 与 coordinate_unit）",
+    "s2 图纸关系",
+    "s3a 钢筋牌号",
+    "s3 跨图聚合",
+    "s4 跨专业配对与轴网核对",
+    "s5a 图框/板厚准备",
+    "s5 土建算量（qty_core floor <契约>）",
+    "s5b 其它专业派发（市政/钢结构/园林/安装；土方需测绘或地勘输入，装饰走表格）",
+    "s6 统一报告与复核清单"
+  ],
+  "exit_codes": {
+    "20": "缺 cad-file-reader 或版本 < 0.41.0（unavailable）",
+    "21": "缺 lis-skill-bus 或版本 < 0.1.11（unavailable）",
+    "22": "契约无效：版本/结构/来源/哈希/单位（degraded）",
+    "23": "直接传了 DWG/DXF/DWT（skipped）",
+    "24": "证据不足或只有手工来源却要正式量（degraded）"
+  },
   "extract": {
     "normalize": "extract/normalize.py",
     "confidence": "extract/confidence.py",
@@ -75,24 +177,63 @@
   },
   "scripts": [
     "scripts/suite_run.py",
-    "scripts/resync_modules.py",
+    "scripts/qty_dispatch.py",
+    "scripts/skill_locator.py",
+    "scripts/check_install.py",
+    "scripts/bus_bridge.py",
+    "scripts/cad_pipeline.py",
+    "scripts/regression_check.py",
+    "scripts/make_sample_dxf.py",
+    "scripts/pack_publish.py",
+    "scripts/pay-driver.mjs",
     "cross/clash_bridge.py",
+    "cross/adapt.py",
+    "cross/engine.py",
+    "cross/compare.py",
     "extract/normalize.py",
     "extract/confidence.py",
     "extract/merge_floor.py",
-    "extract/benchmark.py",
-    "scripts/cad_pipeline.py"
+    "extract/benchmark.py"
   ],
   "tests": [
     "extract/tests/test_normalize.py",
     "extract/tests/test_confidence.py",
     "extract/tests/test_merge_floor.py",
     "cross/tests/test_cross_engine.py",
-    "cross/tests/test_cross_parity.py"
+    "cross/tests/test_cross_parity.py",
+    "scripts/tests/test_suite_run.py",
+    "scripts/tests/test_cad_pipeline.py",
+    "scripts/tests/test_bus_bridge.py",
+    "scripts/tests/test_qty_dispatch.py",
+    "scripts/tests/test_skill_locator.py",
+    "scripts/tests/test_check_install.py",
+    "scripts/tests/test_pay_driver.py"
   ],
   "dependencies": {
-    "python": ">=3.10（源模块用 from __future__ import annotations + 3.10 语法）",
-    "vendor": "ezdxf/ezdwg 由 cad-file-reader install_vendor.sh 自举",
-    "optional_skill": "cad-clash-check（跨专业校对唯一实现；cross/ 与 --with-clash 均依赖它。缺失时 cross/ 报错退出、--with-clash 跳过并 warn）"
+    "python": ">=3.10（开发运行；Windows 入口以 run_cad.py 自举）",
+    "vendor": "cad-file-reader 首次运行自行安装 ezdxf/ezdwg；融合包不分发 vendor 二进制",
+    "modules": "十二个模块分别安装，不由融合包内嵌；check_install.py 区分 READY/PARTIAL/INCOMPLETE",
+    "pay": "云端付费链路只处理用户主动上传的图纸；本地免费链路不上传"
+  },
+  "internal_engines": [
+    {
+      "name": "cross",
+      "entry": "cross",
+      "note": "cad-clash-check 的转发层，实现唯一真相仍在 cad-clash-check"
+    }
+  ],
+  "source_versions": {
+    "cad-file-reader": "0.62.1",
+    "tujian-suanliang": "0.9.47",
+    "zhuangshi-suanliang": "0.9.39",
+    "anzhuang-suanliang": "0.4.41",
+    "yuanlin-suanliang": "0.4.43",
+    "shizheng-suanliang": "1.1.3",
+    "gangjiegou-suanliang": "0.4.6",
+    "lis-skill-bus": "0.1.14",
+    "cad-clash-check": "0.3.6",
+    "tufang-suanliang": "0.15.2",
+    "cad-block-explode": "0.5.1",
+    "industrial-drawing-reader": "0.1.5"
   }
 }

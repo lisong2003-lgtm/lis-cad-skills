@@ -35,15 +35,18 @@ from collections import Counter
 from pathlib import Path
 from typing import Any
 
+import qty_dispatch as qd
+
 SUITE_DIR = Path(__file__).resolve().parents[1]
-MODULES = SUITE_DIR / "modules"
 SCHEMA = "cad-suite-run/v1"
 
 
 # ---------------------------------------------------------------- 基础工具
 
 def module_path(name: str, *parts: str) -> Path | None:
-    path = MODULES / name / "scripts"
+    path = qd.module_scripts(name)
+    if path is None:
+        return None
     for part in parts:
         path = path / part
     return path if path.exists() else None
@@ -54,7 +57,7 @@ def run(cmd: list[str], timeout: float = 900.0, cwd: Path | None = None) -> dict
     started = time.time()
     try:
         cp = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout,
-                            cwd=str(cwd) if cwd else None)
+                            cwd=str(cwd) if cwd else None, env=qd.child_env())
     except subprocess.TimeoutExpired:
         return {"ok": False, "elapsed": round(time.time() - started, 2),
                 "error": f"超时 {timeout:.0f}s", "stdout": "", "stderr": ""}
@@ -279,6 +282,71 @@ def stage_interpret(details: list[Path], out_dir: Path, stages: list[dict[str, A
     return outputs
 
 
+def stage_contract(details: list[Path], out_dir: Path, stages: list[dict[str, Any]], *,
+                   project: str = "", building: str = "", floor: str = "",
+                   use_bus: bool = False,
+                   drawings: list[Path] | None = None,
+                   drawing_unit: str = "") -> dict[str, Path]:
+    """s1c：把 detail 产物包成 `cad-contract/v1`，供算量模块消费。
+
+    为什么单列一个阶段：算量五件套自 0.9.42/0.4.36 起是 **contract-only**，收到
+    DWG 一律按入口闸门 `23` 停止。契约由 cad-file-reader 自己封装（`qty_dispatch`
+    调用其 `wrap_v1`），融合层只落盘与派发，不自己拼契约结构。
+    """
+    if not details:
+        stage_record(stages, "s1c-contract", "unavailable", "没有 detail 产物，无法生成契约")
+        return {}
+    contracts: dict[str, Path] = {}
+    failures: list[str] = []
+    # 原图路径两张来源都收：--inputs 直接给的（s0 跳过时没有 drawings.json），
+    # 以及 s0 扫描出的清单。缺原图不是不能包契约，但会丢 source_sha256 溯源，
+    # 下游 guard 会判证据不足，所以能补就补。
+    paths = {p.stem: str(p) for p in (drawings or [])}
+    paths.update(_drawing_paths(out_dir))
+    cdir = out_dir / "contracts"
+    for detail in details:
+        stem = drawing_stem(detail)
+        src = paths.get(stem)
+        target = cdir / f"{stem}.contract.json"
+        built = qd.build_contract(
+            detail, target,
+            source_file=Path(src) if src and Path(src).exists() else None,
+            project=project, building=building, floor=floor, specialty="土建",
+            drawing_unit=drawing_unit,
+        )
+        if built.get("status") == "ok" and built.get("contract"):
+            contracts[stem] = Path(built["contract"])
+        else:
+            failures.append(f"{stem}: {built.get('error')}")
+
+    ok = len(contracts)
+    total = len(details)
+    if ok:
+        status = "ok" if ok == total else "degraded"
+        detail_txt = f"生成 cad-contract/v1 {ok}/{total} 份"
+        if failures:
+            detail_txt += "；失败：" + "；".join(failures[:3])
+        stage_record(stages, "s1c-contract", status, detail_txt)
+    else:
+        stage_record(stages, "s1c-contract", "degraded",
+                     "契约全部生成失败：" + "；".join(failures[:3]))
+
+    if use_bus and contracts:
+        pushed, bus_fail = 0, []
+        for stem, path in contracts.items():
+            rec = qd.push_bus(path, project=project, building=building, floor=floor,
+                              specialty="土建")
+            if rec.get("status") == "ok":
+                pushed += 1
+            else:
+                bus_fail.append(f"{stem}: {rec.get('error')}")
+        stage_record(stages, "s1c-bus",
+                     "ok" if pushed else "degraded",
+                     f"契约推送 bus {pushed}/{len(contracts)} 份"
+                     + (f"；失败：{bus_fail[0]}" if bus_fail else ""))
+    return contracts
+
+
 def stage_relation(interpreted: list[Path], out_dir: Path, stages: list[dict[str, Any]]) -> Path | None:
     """s2：图纸关系（聚类/楼层序列/专业/配对建议）。"""
     if not interpreted:
@@ -419,7 +487,8 @@ def stage_compare(relation: Path | None, out_dir: Path, stages: list[dict[str, A
 def stage_qty_handoff(aggregate: Path | None, relation: Path | None, out_dir: Path,
                       stages: list[dict[str, Any]], targets: list[str],
                       details: list[Path] | None = None,
-                      story_height_mm: float = 3600.0) -> Path | None:
+                      story_height_mm: float = 3600.0,
+                      contracts: dict[str, Path] | None = None) -> Path | None:
     """s5：算量。先把「按哪个图框算、板厚多少」定下来，再调专项技能跑它的流水线。
 
     为什么要先定图框：算量技能的 `--floor-label` 实际是**图框标题**，按标题精确
@@ -471,21 +540,20 @@ def stage_qty_handoff(aggregate: Path | None, relation: Path | None, out_dir: Pa
     # ---- 2) 真跑算量（只对定位到图框的图）----
     runs: list[dict[str, Any]] = []
     if "tujian-suanliang" in targets and prep.get("drawings"):
-        runs = _run_tujian(prep, out_dir, story_height_mm)
+        runs = _run_tujian(prep, out_dir, story_height_mm, contracts)
         handoff["qty_runs"] = runs
         ok = [r for r in runs if r["status"] == "ok"]
-        missing = [r for r in runs if r["status"] == "missing_dwg"]
+        missing = [r for r in runs if r["status"] in ("missing_contract", "missing_dwg")]
         total = sum(float(r.get("concrete_net_m3") or 0) for r in ok)
         if ok:
             stage_record(stages, "s5-qty", "ok",
                          f"{len(ok)}/{len(runs)} 张算出量，混凝土净候选合计 {total:.2f} m3")
         elif missing and len(missing) == len(runs):
-            # 这不是算量失败，是没给原始图纸路径：--prebuilt 复用产物时 s0 被跳过，
-            # drawings.json 不存在。说清怎么补，别让人以为算量技能不行。
+            # 这不是算量失败，是契约没生成：多发生在 --prebuilt 复用产物、
+            # 既没给原图也没给 --roots 的时候。说清怎么补，别让人以为算量技能不行。
             stage_record(stages, "s5-qty", "degraded",
-                         f"{len(runs)} 张都缺原始图纸路径，未进入算量。"
-                         "复用了 --prebuilt 时 s0 被跳过、没有 drawings.json；"
-                         "补 --roots <图纸目录> 或 --inputs <dwg> 即可真正算量")
+                         f"{len(runs)} 张都缺 cad-contract/v1，未进入算量。"
+                         "s1c 需要 detail 产物 + 原图哈希；补 --roots <图纸目录> 或 --inputs <dwg> 后重跑")
         elif runs:
             stage_record(stages, "s5-qty", "degraded",
                          f"{len(runs)} 张尝试算量但都没出结果，原因见 qty-handoff.json")
@@ -495,9 +563,84 @@ def stage_qty_handoff(aggregate: Path | None, relation: Path | None, out_dir: Pa
         stage_record(stages, "s5-qty", "skipped",
                      f"未要求土建算量或没有可定位图框（targets={targets}）")
 
+    # ---- 3) 其它专业派发：市政 / 钢结构 / 园林 / 安装 ----
+    specialty_runs = _run_specialties(targets, details or [], out_dir, stages)
+    if specialty_runs:
+        handoff["specialty_runs"] = specialty_runs
+
     out = out_dir / "qty-handoff.json"
     out.write_text(json.dumps(handoff, ensure_ascii=False, indent=2), encoding="utf-8")
     return out
+
+
+# targets 里的技能名 → (专业键, 中文名)
+SPECIALTY_TARGETS: dict[str, tuple[str, str]] = {
+    "shizheng-suanliang": ("municipal", "市政"),
+    "gangjiegou-suanliang": ("steel", "钢结构"),
+    "yuanlin-suanliang": ("landscape", "园林"),
+    "anzhuang-suanliang": ("mep", "安装"),
+    "zhuangshi-suanliang": ("zhuangshi", "装饰"),
+}
+
+
+def _product_stem(path: Path, tag: str) -> str:
+    """`x.municipal.json` / `x_detail.municipal.json` → `x`。"""
+    name = path.name
+    for suffix in (f".{tag}.json", ".json"):
+        if name.endswith(suffix):
+            name = name[: -len(suffix)]
+            break
+    for suffix in ("_detail", "_structural", "_scan"):
+        if name.endswith(suffix):
+            name = name[: -len(suffix)]
+    return name
+
+
+def _run_specialties(targets: list[str], details: list[Path], out_dir: Path,
+                     stages: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """s5b：非土建专业的「识图包 → 契约 → 算量模块」派发。
+
+    每个专业独立记一条 stage：读不出、缺依赖、缺契约都如实写，不因为一个专业失败
+    影响其它专业。装饰只收房间/做法表，这里如实标 needs_table，不代造表格。
+    """
+    runs: list[dict[str, Any]] = []
+    wanted = [(t, *SPECIALTY_TARGETS[t]) for t in targets if t in SPECIALTY_TARGETS]
+    if not wanted:
+        return runs
+    for skill_name, spec, label in wanted:
+        if spec == "zhuangshi":
+            stage_record(stages, f"s5b-{spec}", "skipped",
+                         "装饰算量只收房间/做法表（decor_qty.py --input），融合层不代造表格")
+            runs.append({"skill": skill_name, "specialty": label, "status": "skipped",
+                         "needs_table": True})
+            continue
+        pack = qd.run_pack(spec, details, out_dir)
+        if pack["status"] != "ok":
+            stage_record(stages, f"s5b-{spec}", pack["status"],
+                         f"{label}识图包未产出契约：{pack.get('error')}")
+            runs.append({"skill": skill_name, "specialty": label,
+                         "status": pack["status"], "error": pack.get("error")})
+            continue
+        per = []
+        for product in pack.get("products", []):
+            stem = _product_stem(product, qd.SPECIALTY_PACKS[spec][1])
+            rec = qd.dispatch(spec, contract=product, product=product,
+                              out_dir=out_dir, stem=stem)
+            per.append({"drawing": stem, "contract": str(product),
+                        "status": rec.get("status"), "exit_code": rec.get("code"),
+                        "error": rec.get("error") or None,
+                        "elapsed": rec.get("elapsed")})
+        ok = [p for p in per if p["status"] == "ok"]
+        if ok:
+            stage_record(stages, f"s5b-{spec}", "ok" if len(ok) == len(per) else "degraded",
+                         f"{label}算量 {len(ok)}/{len(per)} 张出结果")
+        elif per:
+            stage_record(stages, f"s5b-{spec}", "degraded",
+                         f"{label}算量 {len(per)} 张均未出结果：{per[0].get('error')}")
+        runs.append({"skill": skill_name, "specialty": label,
+                     "status": "ok" if ok else "degraded", "drawings": per,
+                     "products": [str(p) for p in pack.get("products", [])]})
+    return runs
 
 
 # 算量报告里真正要看的字段：候选总量与净候选量分开列，别把毛量当结算量。
@@ -529,13 +672,16 @@ def _drawing_paths(out_dir: Path) -> dict[str, str]:
     return mapping
 
 
-def _run_tujian(prep: dict[str, Any], out_dir: Path,
-                story_height_mm: float) -> list[dict[str, Any]]:
-    """逐张调土建算量流水线。单张失败不影响其他张，失败原因原样记下。"""
-    script = module_path("tujian-suanliang", "cad_quantity_pipeline.py")
-    if not script:
-        return [{"status": "unavailable", "error": "tujian cad_quantity_pipeline.py 不存在"}]
-    paths = _drawing_paths(out_dir)
+def _run_tujian(prep: dict[str, Any], out_dir: Path, story_height_mm: float,
+                contracts: dict[str, Path] | None = None) -> list[dict[str, Any]]:
+    """逐张调土建算量（contract-only）。单张失败不影响其他张，失败原因原样记下。
+
+    0.4.0 起不再把 DWG 交给 `cad_quantity_pipeline.py`：tujian 0.9.42 已把该入口
+    改成返回 23 的停用桩，正式链路是 `qty_core.py floor <cad-contract/v1>`。
+    """
+    if not module_path("tujian-suanliang", "qty_core.py"):
+        return [{"status": "unavailable", "error": "tujian qty_core.py 不存在"}]
+    contracts = contracts or {}
     runs: list[dict[str, Any]] = []
     for item in prep["drawings"]:
         rec = item.get("recommended")
@@ -546,31 +692,24 @@ def _run_tujian(prep: dict[str, Any], out_dir: Path,
             if stem.endswith(suffix):
                 stem = stem[: -len(suffix)]
                 break
-        dwg = paths.get(stem)
-        if not dwg or not Path(dwg).exists():
-            runs.append({"drawing": stem, "status": "missing_dwg",
-                         "error": "找不到原始图纸路径（drawings.json 里没有该图）"})
+        contract = contracts.get(stem)
+        if not contract or not Path(contract).exists():
+            runs.append({"drawing": stem, "status": "missing_contract",
+                         "error": "没有该图的 cad-contract/v1（s1c 未生成，多为复用产物但缺原图）"})
             continue
 
         slab = ((item.get("slab") or {}).get("default_mm")) or 0
-        qty_out = out_dir / "qty" / stem
-        qty_out.mkdir(parents=True, exist_ok=True)
-        cmd = [sys.executable, str(script),
-               "--dwg", dwg,
-               # 必须用等号形式：图框标题常以 "-0.050" 这类负号开头，空格分隔会被
-               # argparse 当成选项，报 "expected one argument"。tujian 侧已同步修好。
-               f"--floor-label={rec['title']}",
-               f"--out={qty_out}",
-               f"--story-height-mm={story_height_mm}"]
-        if slab:
-            cmd.append(f"--slab-thickness-mm={slab}")
-        result = run(cmd, timeout=1800)
+        result = qd.qty_tujian(contract, out_dir, stem,
+                               floor_label=rec["title"], slab_mm=slab or None,
+                               story_height_mm=story_height_mm)
         run_rec: dict[str, Any] = {
             "drawing": stem, "sheet": rec["title"], "slab_mm": slab or None,
-            "status": "failed", "elapsed": round(result["elapsed"], 2),
+            "status": result.get("status", "failed"),
+            "elapsed": result.get("elapsed"), "exit_code": result.get("code"),
+            "contract": str(contract),
         }
-        report = qty_out / "quantity_report.json"
-        if report.exists():
+        report = Path(result.get("report") or "")
+        if report and report.exists():
             try:
                 data = load_json(report)
                 direct = data.get("direct_outputs") or {}
@@ -578,15 +717,20 @@ def _run_tujian(prep: dict[str, Any], out_dir: Path,
                     if field in direct:
                         run_rec[key] = direct[field]
                 run_rec["formal_ready"] = bool(data.get("formal_ready"))
+                run_rec["provenance"] = data.get("provenance") or {}
                 run_rec["rebar_models"] = sorted({
                     str(r.get("model") or "") for r in (data.get("rebar_schedule") or [])
                     if r.get("model")
                 })[:20]
-                run_rec["status"] = "ok"
+                if run_rec["status"] == "ok":
+                    run_rec["status"] = "ok"
             except Exception as exc:
                 run_rec["error"] = f"算量报告解析失败：{exc}"
+        elif result.get("status") == "ok":
+            run_rec["status"] = "degraded"
+            run_rec["error"] = "算量返回 0 但没有产出报告"
         else:
-            run_rec["error"] = (result["error"] or "算量未产出 quantity_report.json")[:300]
+            run_rec["error"] = (result.get("error") or "算量未出报告")[:300]
         runs.append(run_rec)
     return runs
 
@@ -641,7 +785,7 @@ def stage_report(out_dir: Path, stages: list[dict[str, Any]], payloads: dict[str
 def main() -> int:
     parser = argparse.ArgumentParser(description="CAD 融合流程调度：发现→识图→关系→聚合→对照→算量派发→出表")
     parser.add_argument("--inputs", nargs="*", default=[], help="DWG/DXF 图纸路径")
-    parser.add_argument("--roots", nargs="*", default=[], help="s0 扫描根（如 /Volumes/扩展），不给则跳过发现")
+    parser.add_argument("--roots", nargs="*", default=[], help="s0 扫描根（如挂载盘），不给则跳过发现")
     parser.add_argument("--prebuilt", nargs="*", default=[],
                         help="复用既有产物（*_detail.json / *_structural.json），自动跳过已完成阶段")
     parser.add_argument("--out-dir", default="cad-suite-out")
@@ -657,6 +801,10 @@ def main() -> int:
     parser.add_argument("--project", default="", help="bus 项目标识（--use-bus 需要）")
     parser.add_argument("--building", default="", help="bus 楼栋（可选）")
     parser.add_argument("--floor", default="", help="bus 楼层（可选）")
+    parser.add_argument("--drawing-unit", default="",
+                        choices=["", "mm", "cm", "m", "ft"],
+                        help="原图坐标单位；图纸里读不到 $INSUNITS 时必填，否则契约缺 "
+                             "coordinate_unit，算量闸门按 4 号错误拒绝")
     args = parser.parse_args()
 
     out_dir = Path(args.out_dir).resolve()
@@ -719,8 +867,13 @@ def main() -> int:
         relation = stage_relation(interpreted, out_dir, stages)
         aggregate = stage_aggregate(interpreted, out_dir, stages, details=details)
         stage_compare(relation, out_dir, stages)
+        contracts = stage_contract(details, out_dir, stages, project=args.project,
+                                   building=args.building, floor=args.floor,
+                                   use_bus=args.use_bus, drawings=drawings,
+                                   drawing_unit=args.drawing_unit)
         stage_qty_handoff(aggregate, relation, out_dir, stages, args.targets,
-                          details=details, story_height_mm=args.story_height_mm)
+                          details=details, story_height_mm=args.story_height_mm,
+                          contracts=contracts)
 
         if aggregate:
             payloads["aggregate"] = load_json(aggregate)

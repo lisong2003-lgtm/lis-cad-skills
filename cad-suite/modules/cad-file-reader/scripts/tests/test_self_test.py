@@ -80,7 +80,10 @@ class SelfTestCliTest(unittest.TestCase):
                 self.assertEqual(data[key]["status"], "skipped", key)
             self.assertTrue(data["bad_file_invariants"]["ok"])
             self.assertEqual(data["real_dwg_regression"]["status"], "skipped")
-            self.assertTrue(data["summary"]["ok"])
+            # 全部步骤被跳过：没测过就不能算 ok，但退出码仍为 0（只看失败）
+            self.assertFalse(data["summary"]["ok"], "有跳过项时 ok 必须为 false")
+            self.assertEqual(data["summary"]["verified_state"], "PARTIAL")
+            self.assertEqual(data["summary"]["exit_code"], 0)
 
     def test_manifest_missing_reports_skipped_regression(self):
         with tempfile.TemporaryDirectory(prefix="cad-selftest-mfx-") as tmpd:
@@ -94,7 +97,8 @@ class SelfTestCliTest(unittest.TestCase):
             self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
             report = json.loads((tmp / "r.json").read_text(encoding="utf-8"))
             self.assertEqual(report["real_dwg_regression"]["status"], "skipped")
-            self.assertTrue(report["summary"]["ok"])
+            self.assertFalse(report["summary"]["ok"], "回归被跳过时不能报 ok")
+            self.assertIn("real_dwg_regression", report["summary"]["steps_skipped_list"])
 
 
 if __name__ == "__main__":

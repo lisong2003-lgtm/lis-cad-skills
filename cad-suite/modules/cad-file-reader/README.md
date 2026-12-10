@@ -3,15 +3,47 @@
 > **[English](./README.en.md) | [中文](./README.md)**
 
 
-本地运行的 CAD **识图与证据提取** Skill：直接解析 DWG/DXF/DWT 与 PDF 图纸，不需要 AutoCAD，全部本机处理、图纸字节不上传。
+本地运行的 CAD **识图与证据提取** Skill：直接解析 DWG/DXF/DWT 与 PDF 图纸，不需要 AutoCAD，默认本机处理；未经用户明确范围、字节与同意，不把图纸字节交给云端模型、在线 OCR/转换或第三方服务。
 
 定位：识图与证据工具，不替代设计审查、清单计价、翻样下料、结算或规范条文解释。
 身份透明：这是 AI 助手调用的工具型 Skill，不伪装成任何人物或外部产品。
 
+## 本版新增：0.62.1（相对 0.62.0）
+
+0.62.1 是发布候选修补版，先修复“能安装但跑不起来”的入口断点：
+
+1. **Python 3.9 兼容**：`scripts/cad_coords.py` 去掉 PEP 701 嵌套 f-string，避免系统 Python 3.9 直接语法失败。
+2. **发布包启动器补齐**：SkillHub 轻量包保留算量模块实际调用的 13 个 shell 环境入口（`cad_scan`、`cad_statesync`、`cad_measure`、`cad_landscape_geometry`、`convert_dwg` 等），避免“包能装、下游全废”。
+3. **打包口径修正**：`tools/build_skillhub_pack.py --zip-out` 先改写包内文档与 manifest，再打包产物目录；manifest `scripts` 逐个核对实物存在。
+
+以下三条是 0.62.0 的主体能力，仍保留：
+
+1. **自检不再把「没测」显示成「通过」**。`real_dwg_regression` 没给 `--manifest` 时恒跳过，旧版报告照样写 `ok: true`。现在 `ok` 要求「无失败且无跳过」，跳过即 `PARTIAL`；退出码只看失败（`--strict` 时严格），避免无 manifest 的环境里自检永远返回 1。
+2. **比例尺正则有唯一出处**。此前 18 处定义、7 种写法，`\d{1,4}` 把 `1:20000` 静默截成 `1:2000`——错 10 倍而数值看着完全合法。现在统一 `packs/_common.json` 两个定义（宽松版 / 锚定版），19 个 pack 用 `extends` 声明继承，改一处全 pack 生效。
+3. **补上面积与坐标越界**。`cad_scan --with-area` 输出闭合多段线面积（含 bulge 圆弧，外凸加、内凹减），纯鞋带公式会把圆形构件算成内接多边形；`cad_coords` 对「全部坐标 < 1000（图纸局部坐标）」和「> 1e7（超常用投影带）」给出显式提示，JSON 与报告同步。
+
+测试 364 条（本轮新增 3 条发布态回归），0 回归。
+
+## 0.59–0.60：天正(TCH)图纸的读图前闸门
+
+拿到一张图先别急着解析，`cad_tch 图 --gate` 用几十毫秒（实测 26–49 ms / 5.1 万对象，不转格式、不改原图）回答三件事：**是不是天正图、丢了什么、下一步怎么办**。退出码 `4` = 天正图，`0` = 普通图。
+
+关键是**分档给结论，不一律要 T3**：
+
+| 图的样子 | 闸门结论 | 为什么 |
+|---|---|---|
+| 总图，99% 天正对象是标注/文字 | 转 DXF 捞标高坐标即可，**不用找对方要 T3** | 墙线本来就是普通线条，几何不缺 |
+| 平面图，只有几个天正标注 | 直接读，丢的就是这几个标注 | 占比 <1%，影响有限 |
+| 建筑图，73% 是墙体/门窗/柱 | **要 T3** | 构件全在天正私有参数里 |
+
+判出要 T3 之后，`--env` 再花约 1 ms 只读探测本机装了什么，把结论翻成**这家软件的具体菜单**：天正「文件布图 → 图形导出」或 `PLZJ` 批量、浩辰「文件 → 天正转换」（`TXDC`）、CAD 快速看图「文件 → 天正转 T3」、中望需建筑版并加载 `swr_ArchCore.zrx`。**AutoCAD 与 ODA 明确标"转不了"**——它们不认天正对象，推它们等于让人白折腾。一个都没装才退回"找出图方要"。
+
+一条不能省的边界：**显示缓存为空时，几何真的不在文件里**。26 张真实图（建施/结施/水/暖/电/总图）抽样，带缓存的为 0，所以换格式、自研解释器、换 CAD 都不会多出构件——要按构件算量只能走 T3。第三方转出的 T3 请先量一处已知尺寸核对比例。
+
 ## 能做什么
 
 - **流式解析** DWG/DXF/DWT：图层、文字、块、图框、几何、构件编号、关键词。
-- **专业识图候选**（17 个专业包）：建筑、结构、总图场地、安装、电气（含消防/弱点/智能化）、钢结构、市政、给排水暖通、精装修、幕墙、人防、预制装配、桥梁隧道道路、桩基基坑边坡、门窗楼梯保温防水、防火无障碍绿建。
+- **专业识图候选**（18 个专业包）：建筑、结构、塔吊布置、总图场地、安装、电气（含消防/弱点/智能化）、钢结构、市政、给排水暖通、精装修、幕墙、人防、预制装配、桥梁隧道道路、桩基基坑边坡、门窗楼梯保温防水、防火无障碍绿建。
 - **园林景观识图**：苗木图例/乔灌地被候选、铺装闭合域轻量候选、设计院图例快速校准、DWG 块名净化与 `--dwg-dxf-fallback` 自动转 DXF 复扫；全部 `final_quantity=false`。
 - **长度/面积/体积测量候选**：每条 `final_quantity=false`，不冒充工程量。
 - **规范/图集元数据定位**、图层/块语义、图纸变化对比、PDF 识图（本机类型分流 + 本地 OCR）。
@@ -38,7 +70,7 @@ powershell -ExecutionPolicy Bypass -File scripts\setup_windows.ps1 -DryRun   # �
 powershell -ExecutionPolicy Bypass -File scripts\setup_windows.ps1           # 安装+doctor 摘要
 ```
 
-Windows SkillHub 轻量包（无 .cmd / .ps1，用纯 Python 安装入口）：
+Windows SkillHub 轻量包（万一 `.cmd` 缺失，可直接用纯 Python 入口）：
 
 ```bat
 python scripts\setup_win.py --dry-run   # 只检测
@@ -102,22 +134,36 @@ scripts\cad_batch.cmd   图纸目录 --out 台账 --recursive
 scripts\demo.cmd        # 简明演示（扫描内置样例）
 ```
 
-已提供的 .cmd：`setup / deps_check / doctor / cad_scan / read_cad / convert_dwg /
-cad_validate / demo / cad_batch`，以及 17 个专业识图入口
-（`cad_descriptive_geometry / cad_structural_geometry / cad_site_geometry /
-cad_mep_geometry / cad_electrical_geometry / cad_steel_geometry /
-cad_municipal_geometry / cad_hvac_plumbing_geometry /
-cad_interior_finish_geometry / cad_curtain_wall_geometry /
-cad_civil_defense_geometry / cad_precast_geometry /
-cad_bridge_tunnel_road_traffic / cad_pile_foundation_slope /
-cad_doors_windows_stairs_insulation_waterproof /
-cad_fire_prevention_accessibility_green_energy / cad_landscape_geometry`）。
+全部 **63 个命令**都有 `.cmd`，与 `scripts/*.sh` 一一对应；覆盖率由 lint 强制——任一 `.sh`
+没有同名 `.cmd` 即报 ERROR（`NO_WIN_LAUNCHER`），发布前不可能漏。
 
-这些 .cmd 只做薄转发、不替换现有 `*.sh`；macOS/Linux 继续用 `.sh`。
+`.cmd` 由 `.sh` **生成**，不手写：新增命令只加 `.sh`，然后重跑生成器，
+
+```bat
+py -3 tools\gen_windows_launchers.py           :: 生成/更新全部 .cmd
+py -3 tools\gen_windows_launchers.py --check   :: 只校验有没有漏（发布前跑一次）
+```
+
+生成物是纯 ASCII + CRLF、无 BOM——Windows 控制台默认 cp936，混进 UTF-8 中文注释或 BOM
+会让首行被吞。
+
+**首次运行会自动装本平台的 vendor，不用先手工准备**。轻量包不带 `vendor/`：`vendor\ezdwg\_core`
+是按平台编译的原生扩展（macOS 是 `.so`，Windows 要 `.pyd`），沿用别的平台那份会报 `ImportError: DLL load failed`。
+所以第一次执行任意命令会自动 `pip install --target vendor`，之后不联网。
+
+需要手动装或要离线部署时：
+
+```bat
+scripts\install_vendor.cmd        :: 重装本平台 vendor（macOS/Linux 用 scripts/install_vendor.sh）
+scripts\deps_check.cmd            :: 确认两个 vendor 包都能 import
+set CAD_AUTO_SETUP=0              :: 关掉自动安装（想自己管控依赖时）
+```
 
 ## 平台支持矩阵
 
 支持 macOS / Windows 10 及 11 / Linux x86_64，功能一致由统一 Python 入口承接；差异仅在启动脚本后缀（macOS/Linux 用 `scripts/*.sh`，Windows 用 `scripts/*.cmd`）与可选后端安装命令。
+
+> **SkillHub 轻量包不含 `.cmd`**：该平台按扩展名拒收批处理文件。Windows 直接用 `py -3 scripts\run_cad.py <名>`，或跑一次 `py -3 tools\gen_windows_launchers.py` 在本地生成（认 `.py` 来源，无需 `.sh`）。见 `docs/windows-quickstart.md`。
 
 | 能力 | macOS | Windows 10/11 | Linux x86_64 |
 |---|---|---|---|
@@ -126,7 +172,7 @@ cad_fire_prevention_accessibility_green_energy / cad_landscape_geometry`）。
 | DWG→DXF 复扫（LibreDWG/ODA） | ⚠️ 可选后端（dwg2dxf/ODAFileConverter） | ⚠️ 可选后端（ODAFileConverter） | ⚠️ 可选后端（dwg2dxf/ODA） |
 | PDF 矢量文字坐标（pdftoppm） | ⚠️ 可选 `poppler` | ⚠️ 可选 `poppler`/conda | ✅ 系统包或 `poppler-utils` |
 | PDF 扫描 OCR（tesseract / ocr_image / pdf-inspector） | ⚠️ 可选 OCR 引擎 | ⚠️ 可选 OCR 引擎 | ⚠️ 可选 OCR 引擎 |
-| 17+1 类专业识图候选 | ✅ | ✅ | ✅ |
+| 18+1 类专业识图候选 | ✅ | ✅ | ✅ |
 | 测量候选（长度/面积/体积） | ✅ | ✅ | ✅ |
 | qto-project/v1 五件套联动 | ✅ | ✅ | ✅ |
 | 批量识图台账（Excel） | ✅ | ✅ | ✅ |
@@ -173,18 +219,18 @@ bash scripts/doctor.sh --md-only         # 人类可读 Markdown 打到 stdout
 - 档 1：每项缺失的最小修复命令（优先本技能自带 `scripts/setup.sh`、`install_vendor.sh`、`ensure_runtime.sh`）。
 - 档 2：DWG 缺少 LibreDWG(dwg2dxf)/ODAFileConverter 转换后端时的下一步（可用 `cad_scan.sh --dwg-dxf-fallback` 先试）。
 
-## 契约流固化与结构 2/3 ODA 兜底（2026-10-31 实测）
+## 契约流固化与 ODA 兜底
 
 **契约流红线**：DWG/DXF 只由本技能（`cad_scan`/`cad_contract`）解析**一次**形成 `cad-file-reader/v0` 契约；土建/安装/装饰/园林算量、跨专业碰撞检查默认只消费契约 JSON，不重复自行解图。`CODEX_DIRECT` 与 `CAD_ALLOW_DIRECT` 默认不设；算量入口仅回归/调试可用显式逃生口。
 
-**sample-site结构 2#/3#（图审版）固定路径**：这两张图纸属 ezdwg/libredwg 都无法直接解码的特殊变体，固定走 **ODA 副本转 DXF → `cad_scan --dwg-dxf-fallback` 复扫**（本机非默认路径，仅这类特殊图才需要）：
+遇到 ezdwg/libredwg 无法直接解码的特殊 DWG 变体，固定走 **ODA 副本转 DXF → `cad_scan --dwg-dxf-fallback` 复扫**。发布文档不记录真实项目路径、图号或实测计数；真图清单与回归证据放在技能包之外管理：
 
 ```bash
 # ① 只复制副本，禁止覆盖/修改原图
-cp "/sample-drive/备份/sample-site/图纸/图/结构(2)/结构/sample-struct-A.dwg"  work/oda-src/
-cp "/sample-drive/备份/sample-site/图纸/图/结构(2)/结构/sample-struct-B.dwg"  work/oda-src/
+cp "/path/to/source/图纸A.dwg" work/oda-src/
+cp "/path/to/source/图纸B.dwg" work/oda-src/
 
-# ② ODA 只允许在副本目录上转换（命令格式同 scripts/read_cad.py 内 _convert_with_oda）
+# ② ODA 只允许在副本目录上转换
 "/Applications/ODAFileConverter.app/Contents/MacOS/ODAFileConverter" <输入目录> <输出目录> "ACAD2018" "DXF" "0" "1" "<文件.dwg>"
 
 # ③ 对转换出的副本 DXF 做回读复扫（副本 DXF ≠ 图纸原件证据）
@@ -194,10 +240,9 @@ python3 scripts/run_cad.py cad_scan work/oda-out/<名>.dxf \
     --detail-json work/oda-out/<名>_detail.json
 ```
 
-- 实测回放（2026-10-31）：结构 2# = 文字 12054 / 图层 356 / geometry_segments 37831 / 图框 22；结构 3# = 文字 13407 / 图层 351 / geometry_segments 42002 / 图框 24。
-- 副本安全校验：`work/oda-src/sample-struct-A.dwg`、`sample-struct-B.dwg` 与原卷 sha256 一致（未改原图）；DXF 属副本转换产物，不能作为原图字节证据。
+- 副本安全校验：转换前后比对原件与副本 SHA-256；DXF 属副本转换产物，不能作为原图字节证据。
 - `final_quantity=false` 顶层不破：以上仍为识图/测量候选，不输出最终工程量、造价或结算结论。
-- 回放产物（scan/detail JSON）与验收记录另存于本项目线程 `work/oda-out/` 与 `outputs/`。
+- 真实图纸回归只输出脱敏计数与状态，不把路径、图号、图纸内容或项目名称写进发布包。
 
 
 ## 统一自测/回归闭环（scripts/self_test.sh）
@@ -218,7 +263,7 @@ bash scripts/self_test.sh --json-only --skip-unit      # 快速跑，JSON 打到
 - 第 3 段：`schemas/*.schema.json` 轻量 JSON Schema 校验（随包内置，不依赖
   jsonschema）对 `examples/qto-sample` 样例做正/负向不变量校验，并用
   `cad_validate.sh` 校验全部 v0 契约样例。
-- 第 4 段：`examples/sample_room.dxf` 实际 `cad_scan` → contractize →
+- 第 4 段：`scripts/generate_sample.py` 现场生成样例 DXF 后 `cad_scan` → contractize →
   `cad_validate.sh` 契约校验。
 - 第 5 段：坏文件不变量（空文件 / 坏魔数快速失败 <5s）。
 - 第 6 段：可选真实 DWG 回归（`run_real_dwg_regression.py`），缺清单则记

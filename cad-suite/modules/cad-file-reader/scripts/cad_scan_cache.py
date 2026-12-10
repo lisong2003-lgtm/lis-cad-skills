@@ -17,6 +17,14 @@ import time
 from pathlib import Path
 from typing import Any
 
+try:  # 脚本目录不在 sys.path 时（被当独立引导模块导入）退化为直接写 stderr
+    from cad_common import swallow  # noqa: F401
+except ImportError:  # pragma: no cover
+    def swallow(where, exc):  # type: ignore[misc]
+        import sys as _sys
+        _sys.stderr.write(f"[降级] {where}：{type(exc).__name__}\n")
+
+
 # v3：图层名解码失败时改用 "#句柄" 作为图层身份（旧版会把整张图层表解成空串并落空图层）。
 # 不升版本会让旧缓存把「空图层」结果原样复用，修复等于白做。
 # v4：vendor 里的 ezdwg 由 0.12.6 升到 0.17.2——旧版对部分 DWG 会把图层名整表解成空串
@@ -142,10 +150,17 @@ def records_in_roi(recs: list[dict], roi: ROI) -> list[dict]:
     return out
 
 
-def segments_in_roi(segs: list, roi: ROI, seg_layers: list[str] | None = None):
+def segments_in_roi(segs: list, roi: ROI, seg_layers: list[str] | None = None,
+                    seg_z: list | None = None):
+    """按 ROI 裁线段。seg_z 传入时**就地**同步裁剪，保持与返回值下标一一对应。
+
+    就地改而不是多返回一个值：本函数有几十处调用，改返回签名会全线炸；而
+    Z 表一旦和线段表错位，下游按同下标取 Z 会张冠李戴（比缺 Z 更糟）。
+    """
     x1, y1, x2, y2 = roi
     out = []
     out_layers: list[str] | None = [] if seg_layers is not None else None
+    out_z: list | None = [] if seg_z is not None else None
     for i, seg in enumerate(segs):
         if not isinstance(seg, (list, tuple)) or len(seg) < 4:
             continue
@@ -159,6 +174,10 @@ def segments_in_roi(segs: list, roi: ROI, seg_layers: list[str] | None = None):
         out.append((ax, ay, bx, by))
         if out_layers is not None:
             out_layers.append(seg_layers[i] if seg_layers and i < len(seg_layers) else "")
+        if out_z is not None:
+            out_z.append(seg_z[i] if i < len(seg_z) else (None, None))
+    if seg_z is not None:
+        seg_z[:] = out_z or []
     return out, out_layers
 
 
@@ -328,8 +347,8 @@ def load_cached_scan(
     finally:
         try:
             conn.close()
-        except Exception:
-            pass
+        except Exception as exc:  # noqa: BLE001 - 记录后降级，由 swallow() 记账
+            swallow("load_cached_scan", exc)
 
 
 def _should_cache(notes: list[str]) -> bool:

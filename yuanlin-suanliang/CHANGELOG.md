@@ -1,5 +1,37 @@
 # Changelog
 
+## v0.4.43 - 2026-11-30
+- 同步 manifest 版本与实际文件；修复平台轻量包自测缺失。
+
+## 0.4.41 (2026-11-18) — 底座修复同步
+
+- contract_guard.py 全族统一到 shizheng v1.1.1 版：空 coordinate_unit 误入非 mm 分支修复；
+  新增 `hash_chain_status` 机器可读状态（verified/unverified_no_embedded_hash/require_hash_off）；
+  新增 `--strict-hash`（require_hash=True 且缺内嵌哈希时硬失败 exit 2），默认行为不变。
+- 经 sync_base.py 同步，5 文件×6 skill 一致校验 PASS，self-test 6/6。
+
+## 0.4.40 · 2026-11-10 · S9 发布准备：版本收口
+
+- 版本 patch bump；同步套件最低版本。含 s3 分区植物库索引 v2（1022 名集合不变）与发布窄豁免，未改算量逻辑。
+
+## 0.4.39 · 2026-11-10 · 入口闸门 vendored + DXF 回退参数停用
+
+- **新增 `scripts/entry_gate.py`**（同源 vendor）：`20/21/22/23/24`；`yuanlin_qty.py --check-deps` 缺 reader=`20`、缺 bus=`21`，主入口缺依赖即停。
+- **`--dxf-block-paving` / `--dxf-block-refs` 停用**：传 `.dwg/.dxf/.dwt` 直接退出 `23`，`--allow-manual` 不能绕过；块内铺装/块引用坐标只从 reader 契约读取。
+- **文档修正**：`SKILL.md`、`README.md`、`docs/bus-integration.md` 删除「bus 可选」「DXF 可回退」与 `exit 1` 表述，改为必需接线 + 退出码表。
+- **`manifest.scripts`** 登记 `scripts/entry_gate.py`。
+
+## 0.4.38 · 2026-11-09 · 删除技能内 DXF 解析器
+
+- **删除 `import ezdxf`**：`--dxf-block-paving` / `--dxf-block-refs` 内部转调 reader 的 `cad_landscape_geometry.sh`；reader 缺失 exit 1，不回退本技能解析。
+- **契约识别修正**：`_is_reader_contract()` 按 `contract.schema=cad-file-reader/v0` + `contract.contract_version=cad-contract/v1` 判定，`_doc_provenance()` 同步兼容。
+- **新增**：`--check-deps`、`site_handoff.json`（`specialty=landscape`）、`provenance`/`run_manifest` 输出；恢复 `paving_area_implausible()`。
+- **测试**：21 项 A–U 全 PASS（含块内 POLYLINE 12m²、HATCH/ARC/Bulge 35.050m²，容差内）。
+
+## 0.4.37 · 2026-11-09 · 常驻注入瘦身
+
+- **description 精简**：技能目录注入的 description 压到 ≤45 字，保留原有触发词与「不做什么」边界；SKILL.md 正文与算法口径未变。
+
 ## 0.4.36 · 2026-11-08 · 技能层瘦身与发布完整性
 
 - **SKILL.md 瘦身**：23,995 B → 13,683 B（-43.0%）。触发词、硬规则、能力边界保留在前置段；低频细则外移到 `references/`、`docs/`、`packs/`，按需加载，算法与业务口径不变。
@@ -236,3 +268,7 @@
   原值与倍率进 review 证据，不静默、不输出荒谬数。可用 `paving_area_plausibility_cap_m2` /
   `paving_area_plausibility_ratio` 调。
 - 测试 26→30（护栏 4 项）。底座同步要求 cad-file-reader >= 0.39.2（图例噪声过滤后株数基线更干净）。
+
+## 0.4.42（2026-11-18）— 系列蓝色图标
+
+- 挂载系列蓝色图标（与 cad-suite 同一设计语言，SkillHub 图标接口上传）。

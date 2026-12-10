@@ -2,36 +2,32 @@
   "name": "yuanlin-suanliang",
   "slug": "yuanlin-suanliang",
   "displayName": "园林算量 · 苗木统计与铺装面积",
-  "version": "0.4.36",
+  "version": "0.4.43",
+  "entry_policy": "contract-only",
   "author": "lis",
   "license": "CC-BY-NC-SA-4.0",
   "entry": "SKILL.md",
   "entrypoint": "SKILL.md",
-  "depends": {
-    "skills": [
-      "cad-file-reader>=0.28.1"
-    ],
-    "python_packages": [
-      "openpyxl(optional, xlsx)",
-      "ezdxf(optional, DXF 块引用坐标与 HATCH/ARC/Bulge 铺装回退；cad-file-reader vendor 已随底座提供)"
-    ]
-  },
   "scripts": [
+    "scripts/build_plant_library.py",
+    "scripts/contract_guard.py",
+    "scripts/contract_support.py",
+    "scripts/entry_gate.py",
+    "scripts/i18n.py",
     "scripts/lint_cross_platform.py",
     "scripts/pyboot.py",
-    "scripts/i18n.py",
     "scripts/run_preflight.sh",
+    "scripts/runtime_env.sh",
     "scripts/self_test.py",
     "scripts/smoke_utf8_json.py",
-    "scripts/yuanlin_qty.cmd",
+    "scripts/tests/__init__.py",
+    "scripts/tests/test_yuanlin_qty.py",
     "scripts/yuanlin_qty.py",
     "scripts/yuanlin_qty.sh",
     "scripts/yuanlin_statesync.py",
-    "scripts/yuanlin_statesync.sh",
-    "scripts/yuanlin_statesync.cmd"
+    "scripts/yuanlin_statesync.sh"
   ],
   "references": [
-    ".gitignore",
     "CHANGELOG.md",
     "LICENSE.md",
     "README.md",
@@ -83,10 +79,17 @@
     "scope": "Chinese construction and landscape CAD drawings; vocabulary intentionally in Simplified Chinese with English aliases; locale configurable via project plant-library overrides",
     "extensible": "--plant-library"
   },
-  "description": "基于 cad-file-reader 园林识图候选，按中英文图例分类统计苗木、解析苗木表设计基线、按闭合区域计算铺装面积，可选展开 DXF 块内铺装，输出带使用边界、置信分层（P0–P3）和证据坐标的园林概算底稿与物资计划草稿；不替代设计复核、放线、点树、竣工计量、对量、结算与正式报价。",
+  "description": "园林统计苗木、算铺装面积；不替代结算。触发词：园林算量、苗木、绿化。",
   "platforms": [
     "macos",
     "windows",
     "linux"
-  ]
+  ],
+  "requires": {
+    "skills": {
+      "cad-file-reader": ">=0.41.0",
+      "lis-skill-bus": ">=0.1.11"
+    },
+    "python": ">=3.10"
+  }
 }

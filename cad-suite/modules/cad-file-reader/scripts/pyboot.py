@@ -34,6 +34,13 @@ import shutil
 import sys
 from pathlib import Path
 
+try:  # 脚本目录不在 sys.path 时（被当独立引导模块导入）退化为直接写 stderr
+    from cad_common import swallow  # noqa: F401
+except ImportError:  # pragma: no cover
+    def swallow(where, exc):  # type: ignore[misc]
+        import sys as _sys
+        _sys.stderr.write(f"[降级] {where}：{type(exc).__name__}\n")
+
 # 本脚本位于 scripts/ 下，技能根 = 脚本所在目录的上一级。
 SKILL_ROOT = Path(__file__).resolve().parent.parent
 VENDOR_DIR = SKILL_ROOT / "vendor"
@@ -62,8 +69,8 @@ def ensure_utf8_io() -> None:
         if callable(_reconf):
             try:
                 _reconf(encoding="utf-8", errors="replace")
-            except Exception:
-                pass
+            except Exception as exc:  # noqa: BLE001 - 记录后降级，由 swallow() 记账
+                swallow("ensure_utf8_io", exc)
 
 
 def skill_version() -> str:
@@ -153,8 +160,9 @@ def configure_pythonpath(merge_existing: bool = True,
     """
     computed = pythonpath_entries(skill_root, vendor_dir)
     if merge_existing:
-        existing = [p for p in sys.path if p and p not in computed]
-        computed = computed + existing
+        # 只合并调用方显式注入的 PYTHONPATH；不要把当前 sys.path（含标准库）
+        # 写回环境变量，否则子进程用另一版本解释器时会加载错版本 stdlib。
+        pass
 
     # 同步 sys.path：把本项目路径前插，保证本地 vendor 优先。
     for entry in pythonpath_entries(skill_root, vendor_dir):
@@ -177,12 +185,15 @@ def build_guidance(vendor_dir: Path | None = None) -> str:
         f"  期望目录：{target_dir!s}",
         f"  需要包含：{', '.join(REQUIRED_VENDOR_PACKAGES)}",
         "",
-        "修复方式（选择其一）：",
-        "  1) 运行安装器：scripts/setup.sh（macOS/Linux）或 scripts/setup_windows.ps1（Windows，如提供）",
-        "  2) 已联网环境：执行 scripts/install_vendor.sh 自动补齐",
-        "  3) 手动离线：把 ezdwg / ezdxf / fontTools（含 dist-info）解压到 vendor/ 目录",
+        "自动补齐（默认开启）：直接重新运行本条命令即可，首次会联网安装到 vendor/；",
+        "  想关掉自动安装：set CAD_AUTO_SETUP=0（macOS/Linux 用 export CAD_AUTO_SETUP=0）",
         "",
-        "补齐后重新运行本脚本即可。",
+        "手动补齐（离线或自动安装失败时）：",
+        "  macOS/Linux: scripts/install_vendor.sh",
+        "  Windows    : scripts\\install_vendor.cmd",
+        "  一键安装器 : scripts/setup.sh（macOS/Linux）/ scripts\\setup.cmd（Windows）",
+        "",
+        "补齐后用 deps_check 确认，再重新运行本脚本。",
     ]
     return "\n".join(setup_help)
 

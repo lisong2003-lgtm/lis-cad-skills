@@ -1,36 +1,41 @@
 {
   "name": "anzhuang-suanliang",
-  "version": "0.4.34",
+  "version": "0.4.41",
+  "entry_policy": "contract-only",
   "author": "lis",
   "license": "CC-BY-NC-SA-4.0",
   "entry": "SKILL.md",
   "requires": {
-    "skill": "cad-file-reader>=0.28.0 (显式依赖：安装本技能将一并安装/自举)",
+    "skills": {
+      "cad-file-reader": ">=0.41.0",
+      "lis-skill-bus": ">=0.1.11"
+    },
     "python": ">=3.10"
   },
   "scripts": [
-    "scripts/anzhuang_statesync.cmd",
     "scripts/anzhuang_statesync.py",
     "scripts/anzhuang_statesync.sh",
+    "scripts/contract_guard.py",
+    "scripts/contract_support.py",
+    "scripts/dev_scan.py",
     "scripts/ensure_base.sh",
+    "scripts/entry_gate.py",
     "scripts/i18n.py",
     "scripts/lint_cross_platform.py",
-    "scripts/mep_plan.cmd",
     "scripts/mep_plan.py",
     "scripts/mep_plan.sh",
-    "scripts/mep_scan.cmd",
     "scripts/mep_scan.py",
     "scripts/mep_scan.sh",
     "scripts/municipal_pipe_length.py",
     "scripts/municipal_pipe_length.sh",
     "scripts/pyboot.py",
     "scripts/run_preflight.sh",
+    "scripts/runtime_env.sh",
     "scripts/self_test.py",
     "scripts/setup.sh",
     "scripts/smoke_utf8_json.py"
   ],
   "references": [
-    ".gitignore",
     "CHANGELOG.md",
     "LICENSE.md",
     "README.md",
@@ -57,7 +62,7 @@
     "adapter": "cad-file-reader/scripts/qto_p1_link.py",
     "boundary": "只登记输入/输出与缺口，不替代本技能算法、口径与复核"
   },
-  "description": "安装工程 DWG/扫描索引 → 概算清单底稿与物资计划草稿双口径输出；覆盖导管、电线、电缆、桥架、给排水、喷淋、支吊架、设备、火灾报警和应急照明。",
+  "description": "安装出概算与物资计划；不出金额、不替代结算。触发词：安装算量、桥架、喷淋。",
   "platforms": [
     "macos",
     "windows",

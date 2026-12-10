@@ -1,0 +1,52 @@
+{
+  "name": "gangjiegou-suanliang",
+  "version": "0.4.6",
+  "entry_policy": "contract-only",
+  "author": "lis",
+  "license": "CC-BY-NC-SA-4.0",
+  "entry": "SKILL.md",
+  "manual_requires_flag": true,
+  "requires": {
+    "skills": {
+      "cad-file-reader": ">=0.41.0",
+      "lis-skill-bus": ">=0.1.11"
+    },
+    "python": ">=3.10"
+  },
+  "scripts": [
+    "scripts/contract_guard.py",
+    "scripts/contract_support.py",
+    "scripts/entry_gate.py",
+    "scripts/gangjiegou_statesync.py",
+    "scripts/gangjiegou_statesync.sh",
+    "scripts/pyboot.py",
+    "scripts/runtime_env.sh",
+    "scripts/steel_tonnage.py",
+    "scripts/steel_tonnage.sh",
+    "scripts/tests/test_steel_tonnage.py"
+  ],
+  "references": [
+    "CHANGELOG.md",
+    "LICENSE.md",
+    "README.en.md",
+    "README.md",
+    "requirements.txt"
+  ],
+  "tests": [
+    "scripts/tests/test_steel_tonnage.py",
+    "tests/test_entry_gate.py"
+  ],
+  "privacy": "只在本机消费已有识图契约 JSON；发布包不含 DWG/DXF/PDF、项目数据、公司路径或图纸内容。",
+  "notes": "输出为 ±15% 吨位估算带，final_quantity=false；正式量必须从 bus 用 --from-contract 取，文件入口必须显式 --allow-manual 且 formal_ledger_eligible=false；total_t 为推荐口径，分摊值另存 total_t_allocated_estimate；不替代深化设计、翻样、下料、结算与报价。",
+  "contract_schema": "cad-steel-geometry/v1 -> cad-steel-tonnage/v0.2",
+  "description": "钢结构出吨位估算；不识图、不替代结算。触发词：钢结构算量、钢构、H型钢。",
+  "platforms": [
+    "macos",
+    "windows",
+    "linux"
+  ],
+  "examples": [
+    "examples/minimal.steel.json",
+    "examples/README.md"
+  ]
+}

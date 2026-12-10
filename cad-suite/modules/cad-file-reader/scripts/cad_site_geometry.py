@@ -18,7 +18,7 @@ from typing import Any
 ROOT = Path(__file__).resolve().parents[1]
 RULES_PATH = ROOT / "packs" / "site-geometry" / "rules.json"
 from cad_contract import contractize_payload
-from cad_common import compact, load_rules, match_rule
+from cad_common import common_pattern, compact, load_rules, match_rule
 
 
 def data_file_name(data, value):
@@ -108,7 +108,7 @@ def drawing_type_candidates(records, rules):
 
 
 def scale_unit_audit(records, rules):
-    scale_re = re.compile(rules.get("scale_pattern") or r"1\s*[:：]\s*\d{1,4}")
+    scale_re = re.compile(rules.get("scale_pattern") or common_pattern("scale_pattern"))
     ups = rules.get("unit_patterns") or {}
     grouped = {}
     for rec in records:
@@ -289,6 +289,7 @@ def main():
     parser.add_argument("inputs", nargs="+")
     parser.add_argument("--out-dir", default="场地识图")
     parser.add_argument("--rules", default=str(RULES_PATH))
+    parser.add_argument("--source-drawing", default=None, help="详情 JSON 输入时，指定原图路径用于 source_sha256")
     args = parser.parse_args()
     rules = load_rules(Path(args.rules))
     out_dir = Path(args.out_dir)
@@ -299,7 +300,7 @@ def main():
         if not src.exists():
             raise FileNotFoundError(src)
         payload = analyze_file(src, rules)
-        payload = contractize_payload(payload, source=src.name)
+        payload = contractize_payload(payload, source=src.name, source_path=args.source_drawing)
         jp, mp, cp = out_dir / f"{src.stem}.site.json", out_dir / f"{src.stem}.site.md", out_dir / f"{src.stem}.site.csv"
         jp.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
         write_markdown(payload, mp)

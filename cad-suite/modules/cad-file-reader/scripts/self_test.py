@@ -31,6 +31,13 @@ import tempfile
 import time
 from pathlib import Path
 
+try:  # 脚本目录不在 sys.path 时（被当独立引导模块导入）退化为直接写 stderr
+    from cad_common import swallow  # noqa: F401
+except ImportError:  # pragma: no cover
+    def swallow(where, exc):  # type: ignore[misc]
+        import sys as _sys
+        _sys.stderr.write(f"[降级] {where}：{type(exc).__name__}\n")
+
 SKILL_DIR = Path(__file__).resolve().parents[1]
 SCRIPTS_DIR = SKILL_DIR / "scripts"
 TESTS_DIR = SCRIPTS_DIR / "tests"
@@ -462,8 +469,8 @@ def run_sample_regression(python: Path) -> tuple[dict, int]:
             try:
                 subprocess.run([str(python), str(gen)], cwd=str(SKILL_DIR),
                                capture_output=True, text=True, timeout=180)
-            except Exception:
-                pass
+            except Exception as exc:  # noqa: BLE001 - 记录后降级，由 swallow() 记账
+                swallow("run_sample_regression", exc)
         if not SAMPLE_DXF.is_file():
             step["ok"] = True
             step["skipped"] = True
@@ -603,12 +610,21 @@ def run_doctor(python: Path) -> tuple[dict, int]:
 # --------------------------------------------------------------------------- #
 def _md_report(report: dict) -> str:
     summary = report.get("summary") or {}
+    skipped = summary.get("steps_skipped_list") or []
+    # 有跳过项时不能显示成 PASS：跳过的步骤是「未验证」，不是「通过」。
+    # 状态由 summary.verified_state 给出；旧报告没有该字段时按计数推算，保证向后可读。
+    state = summary.get("verified_state") or (
+        "FAIL" if summary.get("steps_fail")
+        else ("PARTIAL" if skipped else "PASS"))
     L = ["# cad-file-reader 自测/回归三合一报告", "",
          f"- 生成时间：`{report.get('generated_at')}`",
          f"- 技能根目录：`{report.get('skill_root')}`",
-         f"- 总体状态：**{('PASS' if summary.get('ok') else 'FAIL')}**"
+         f"- 总体状态：**{state}**"
          f"（通过 {summary.get('steps_pass')} / {summary.get('steps_total')}"
-         f"，跳过 {summary.get('steps_skip')}，失败 {summary.get('steps_fail')}）", ""]
+         f"，跳过 {summary.get('steps_skip')}，失败 {summary.get('steps_fail')}）"]
+    if skipped:
+        L.append(f"- 未验证项（不计入通过）：{'、'.join(str(s) for s in skipped)}")
+    L.append("")
     doctor = report.get("doctor") or {}
     L += ["## 1) doctor 环境体检", ""]
     if doctor.get("ok"):
@@ -659,8 +675,175 @@ def _md_report(report: dict) -> str:
           + (f"（rc={reg.get('rc')}）" if reg.get("rc") is not None else "")]
     if reg.get("report_json"):
         L.append(f"- 报告：`{reg['report_json']}`")
+    envp = report.get("env_probe_matrix") or {}
+    if envp:
+        L += ["", "## 7) 本机环境探测（含 Windows 模拟）", "",
+              f"- {'OK' if envp.get('ok') else 'FAIL'}"]
+        for c in envp.get("checks", []):
+            L.append(f"  - {c['name']}：{'OK' if c['ok'] else 'FAIL'}")
+    odac = report.get("oda_cache_gate") or {}
+    if odac:
+        L += ["", "## 8) ODA 安装包复用判据", "",
+              f"- {'OK' if odac.get('ok') else 'FAIL'}"]
+        for c in odac.get("checks", []):
+            L.append(f"  - {c['name']}：{'OK' if c['ok'] else 'FAIL'}")
     L += ["", "---", "*三合一报告由 `scripts/self_test.py` 生成。*"]
     return "\n".join(L)
+
+
+def run_env_probe_matrix() -> tuple[dict, int]:
+    """「本机装了什么」这段探测的跨平台回归。
+
+    macOS 分支在 Mac 上天然能跑；**Windows 分支本机跑不了 winreg**，所以注入一个假
+    的 winreg 模块 + 假的 Program Files 目录树，让真实解析代码走一遍：注册表 64/32 位
+    视图去重、`C:\\Tangent` 目录回退、关键词命中与优先级。不装 Windows 也能证明它没跑偏。
+    """
+    sys.path.insert(0, str(SCRIPTS_DIR))
+    import cad_tch  # noqa: E402
+
+    checks: list[dict] = []
+
+    def ck(name: str, ok: bool, detail: str = "") -> None:
+        checks.append({"name": name, "ok": bool(ok), "detail": detail})
+
+    tmp = Path(tempfile.mkdtemp(prefix="cad-envprobe-"))
+    try:
+        pf = tmp / "win_ProgramFiles"
+        (pf / "Tangent" / "TArch20V9").mkdir(parents=True)
+        (pf / "Glodon" / "CAD快速看图").mkdir(parents=True)
+        (pf / "Common Files").mkdir(parents=True)
+
+        class FakeWinReg:
+            HKEY_LOCAL_MACHINE = "HKLM"
+            HKEY_CURRENT_USER = "HKCU"
+            KEY_READ = 0
+            KEY_WOW64_64KEY = 1
+            KEY_WOW64_32KEY = 2
+            UNINSTALL = r"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall"
+
+            def __init__(self, names):
+                self.names = names
+
+            def OpenKey(self, key, sub, reserved=0, access=0):
+                if isinstance(key, str):
+                    if sub == self.UNINSTALL:
+                        return ("list", sub)
+                    raise OSError(2, "not found")
+                if sub in self.names:
+                    return ("item", sub)
+                raise OSError(2, "not found")
+
+            def QueryInfoKey(self, key):
+                return (len(self.names), 0, 0)
+
+            def EnumKey(self, key, i):
+                return self.names[i]
+
+            def QueryValueEx(self, key, name):
+                return (key[1], 1)          # 子键名就是 DisplayName 的值
+
+        reg = ["天正建筑 T20 V9.0", "浩辰CAD 2024", "CAD快速看图",
+               "中望CAD 2024", "WPS Office", "Google Chrome"]
+        environ = {"ProgramFiles": str(pf), "SystemDrive": str(tmp / "nodrive"),
+                   "LOCALAPPDATA": "", "PROGRAMDATA": ""}
+        rows = cad_tch._windows_names(environ=environ, wr=FakeWinReg(reg))
+        names = [r["name"] for r in rows]
+        ck("windows: 注册表 DisplayName 读到", "天正建筑 T20 V9.0" in names, str(len(rows)))
+        ck("windows: 目录回退到 Tangent 安装目录",
+           any("TArch20V9" in n for n in names), str(pf / "Tangent"))
+
+        tools = cad_tch._match_tools(rows)
+        ids = [t["id"] for t in tools]
+        ck("windows: 四家全部命中且按优先级排序",
+           ids[:4] == ["tarch", "gstar", "kuaikan", "zwcad"], "→".join(ids))
+        ck("windows: 无关软件不误报", "wps" not in ids and len(ids) == 4, "→".join(ids))
+
+        acts = cad_tch._t3_actions({"os": "win32", "found": tools})
+        ck("windows: 首选给天正、且不出现 Mac 专属提醒",
+           "天正" in acts[0] and not any("Mac 版" in a for a in acts), acts[0])
+        ck("windows: 转完必须核比例", any("核对比例" in a for a in acts))
+
+        only_acad = [t for t in cad_tch._match_tools([{"name": "AutoCAD 2024", "path": ""}])]
+        acts2 = cad_tch._t3_actions({"os": "win32", "found": only_acad})
+        ck("windows: 只有 AutoCAD 时明说它没用",
+           only_acad and only_acad[0]["ability"] == "none" and "没用" in acts2[0], acts2[0])
+
+        empty = cad_tch._t3_actions({"os": "win32", "found": []})
+        ck("windows: 一个都没有时给两条出路",
+           len(empty) >= 2 and "出图方" in empty[1], empty[1])
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+    ok = all(c["ok"] for c in checks)
+    return {"name": "env_probe_matrix", "ok": ok,
+            "status": STATUS_OK if ok else STATUS_FAIL,
+            "checks": checks}, (0 if ok else 1)
+
+
+def run_oda_cache_gate() -> tuple[dict, int]:
+    """ODA 安装包复用判据（安全扫描整改的回归）。
+
+    为什么要有这一步：送检报告把「复用 /tmp 下的安装包」判成供应链风险，理由是旧条件只有
+    「>1MB + 魔数正确」，而魔数可伪造。修复后复用要同时满足三条：魔数对、台账有 SHA-256
+    记录且对得上、文件只可能由本用户写入。三条里松一条，这里的用例就会红。
+
+    全程不联网：`urlopen` 被换成抛错——只要走进下载分支就说明没复用，判定失败。
+    """
+    from unittest import mock
+
+    checks: list[dict] = []
+
+    def ck(name: str, ok: bool, detail: str = "") -> None:
+        checks.append({"name": name, "ok": bool(ok), "detail": detail})
+
+    try:
+        import cad_oda_install as oda
+    except Exception as exc:  # 缺模块时跳过，不判失败
+        return {"name": "oda_cache_gate", "status": STATUS_SKIP,
+                "detail": f"导入 cad_oda_install 失败：{exc}"}, 0
+
+    pkg_name = "ODAFileConverter_selftest.dmg"
+
+    def reuse(*, digest: str = "abc", known: str | None = "abc",
+              trusted: bool = True) -> bool:
+        with tempfile.TemporaryDirectory() as td:
+            d = Path(td)
+            pkg = d / pkg_name
+            pkg.write_bytes(b"x" * (2 << 20))  # 必须 >1MB 才进复用分支
+            if known is not None:
+                oda._record_hash(d, pkg_name, known)
+            with mock.patch.object(oda, "_verify_magic", return_value=""), \
+                 mock.patch.object(oda, "_cache_file_trusted", return_value=trusted), \
+                 mock.patch.object(oda, "_sha256_of", return_value=digest), \
+                 mock.patch("urllib.request.urlopen",
+                            side_effect=RuntimeError("selftest: 不该联网")):
+                try:
+                    return oda.download("dmg", pkg_name, d, log=lambda *_: None) == pkg
+                except Exception:
+                    return False
+
+    ck("台账对得上且归属可信 → 复用", reuse())
+    ck("没有台账记录 → 重新下载", not reuse(known=None))
+    ck("台账哈希与文件不符 → 重新下载", not reuse(digest="deadbeef", known="abc"))
+    ck("文件归属不可信 → 重新下载", not reuse(trusted=False))
+
+    if os.name != "nt":
+        with tempfile.TemporaryDirectory() as td:
+            f = Path(td) / "probe.bin"
+            f.write_bytes(b"x")
+            ok_own = oda._cache_file_trusted(f)
+            os.chmod(f, 0o666)
+            ck("归属判据：本用户 0600 可信、0666 不可信",
+               ok_own and not oda._cache_file_trusted(f))
+        cache = oda._cache_dir()
+        ck("缓存目录在用户私有位置且 0700",
+           "/tmp/" not in str(cache) + "/" and (cache.stat().st_mode & 0o077) == 0,
+           str(cache))
+
+    ok = all(c["ok"] for c in checks)
+    return {"name": "oda_cache_gate", "ok": ok,
+            "status": STATUS_OK if ok else STATUS_FAIL,
+            "checks": checks}, (0 if ok else 1)
 
 
 def main() -> int:
@@ -672,6 +855,8 @@ def main() -> int:
     ap.add_argument("--report-json", default=None, help="自定义报告 JSON 路径")
     ap.add_argument("--report-md", default=None, help="自定义报告 Markdown 路径")
     ap.add_argument("--json-only", action="store_true", help="只输出 JSON 到 stdout，不写文件")
+    ap.add_argument("--strict", action="store_true",
+                    help="退出码要求全部步骤已验证（无跳过）；默认只要求无失败，便于无 --manifest 的常规环境")
     ap.add_argument("--skip-doctor", action="store_true", help="跳过 doctor")
     ap.add_argument("--skip-unit", action="store_true", help="跳过全量 unittest")
     ap.add_argument("--skip-schema", action="store_true", help="跳过 schema/cad_validate 校验")
@@ -714,6 +899,12 @@ def main() -> int:
     bad, rc_bad = run_bad_file_invariants(python)
     steps.append(("bad_file_invariants", bad, rc_bad))
 
+    envp, rc_env = run_env_probe_matrix()
+    steps.append(("env_probe_matrix", envp, rc_env))
+
+    odac, rc_odac = run_oda_cache_gate()
+    steps.append(("oda_cache_gate", odac, rc_odac))
+
     reg, rc_reg = run_real_dwg_regression(python, args.manifest, out_dir)
     steps.append(("real_dwg_regression", reg, rc_reg))
 
@@ -734,25 +925,44 @@ def main() -> int:
 
     failed = 0
     fail_steps = []
+    skipped_steps = []
     for name, step, rc in steps:
         if step.get("status") == STATUS_SKIP:
+            skipped_steps.append(name)
             continue
         if step.get("ok") is not True and rc != 0:
             failed += 1
             fail_steps.append(name)
     report["summary"] = {
-        "ok": failed == 0,
+        # ok = 全部步骤都真正跑过且无失败。有跳过项就不是 ok——跳过的步骤是「未验证」，
+        # 原来写 ok=true 等于「没测却显示全绿」，正是 A-4 要挡的。状态见 verified_state。
+        "ok": failed == 0 and not skipped_steps,
+        # 退出码与 ok 解绑：只看失败。否则没传 --manifest 的环境 real_dwg_regression 恒 skip，
+        # 自检永远返回 1，工具直接不可用。要严格退出码请加 --strict。
+        "exit_code": 0 if failed == 0 else 1,
+        "verified_state": ("PASS" if failed == 0 and not skipped_steps
+                           else ("PARTIAL" if failed == 0 else "FAIL")),
+        # 兼容旧字段：历史消费方读 verified，含义与 ok 现在一致。
+        "verified": failed == 0 and not skipped_steps,
         "steps_total": len(steps),
         "steps_pass": sum(1 for _, s, rc in steps
                           if s.get("status") != STATUS_SKIP and (s.get("ok") is True or rc == 0)),
-        "steps_skip": sum(1 for _, s, _ in steps if s.get("status") == STATUS_SKIP),
+        "steps_skip": len(skipped_steps),
+        "steps_skipped_list": skipped_steps,
         "steps_fail": failed,
         "failed_steps": fail_steps,
     }
     text = json.dumps(report, ensure_ascii=False, indent=2)
+
+    def _exit_code() -> int:
+        """默认只看失败；--strict 时要求全部验证过（无跳过），与 summary.ok 同义。"""
+        if args.strict:
+            return 0 if report["summary"]["ok"] else 1
+        return int(report["summary"]["exit_code"])
+
     if args.json_only:
         print(text)
-        return 0 if report["summary"]["ok"] else 1
+        return _exit_code()
 
     report_json = Path(args.report_json) if args.report_json else out_dir / "cad-self-test-report.json"
     report_md = Path(args.report_md) if args.report_md else report_json.with_suffix(".md")
@@ -761,7 +971,7 @@ def main() -> int:
     print(f"✅ 三合一报告已写出：{report_json}")
     print(f"✅ Markdown 摘要已写出：{report_md}")
     print(text)
-    return 0 if report["summary"]["ok"] else 1
+    return _exit_code()
 
 
 if __name__ == "__main__":

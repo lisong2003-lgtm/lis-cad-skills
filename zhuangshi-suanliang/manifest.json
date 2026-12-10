@@ -1,34 +1,41 @@
 {
   "name": "zhuangshi-suanliang",
-  "version": "0.9.32",
+  "version": "0.9.39",
+  "entry_policy": "contract-only",
   "author": "lis",
   "license": "CC-BY-NC-SA-4.0",
   "entry": "SKILL.md",
   "requires": {
-    "skill": "cad-file-reader>=0.28.0 (显式依赖：安装本技能将一并安装/自举)",
+    "skills": {
+      "cad-file-reader": ">=0.41.0",
+      "lis-skill-bus": ">=0.1.11"
+    },
     "python": ">=3.10"
   },
   "scripts": [
-    "scripts/cad_measure_to_input.cmd",
     "scripts/cad_measure_to_input.py",
     "scripts/cad_measure_to_input.sh",
-    "scripts/decor_qty.cmd",
+    "scripts/contract_guard.py",
+    "scripts/contract_support.py",
     "scripts/decor_qty.py",
     "scripts/decor_qty.sh",
     "scripts/ensure_base.sh",
+    "scripts/entry_gate.py",
+    "scripts/i18n.py",
     "scripts/lint_cross_platform.py",
     "scripts/pyboot.py",
-    "scripts/i18n.py",
     "scripts/run_preflight.sh",
+    "scripts/runtime_env.sh",
     "scripts/self_test.py",
     "scripts/setup.sh",
     "scripts/smoke_utf8_json.py",
+    "scripts/tests/__init__.py",
+    "scripts/tests/test_cad_measure_to_input.py",
+    "scripts/tests/test_decor_qty.py",
     "scripts/zhuangshi_statesync.py",
-    "scripts/zhuangshi_statesync.sh",
-    "scripts/zhuangshi_statesync.cmd"
+    "scripts/zhuangshi_statesync.sh"
   ],
   "references": [
-    ".gitignore",
     "CHANGELOG.md",
     "LICENSE.md",
     "README.md",
@@ -65,7 +72,7 @@
     "adapter": "cad-file-reader/scripts/qto_p1_link.py",
     "boundary": "只登记输入/输出与缺口，不替代本技能算法、口径与复核"
   },
-  "description": "从房间类型、明细部位或 cad-file-reader 测量候选生成装饰概算与物资计划：概算按清单/商务口径，物资计划含损耗、搭接和附加层；输出六表台账与待确认项。内置15项国家规范/清单标准参考约束，项目专属做法必须绑定节点详图。",
+  "description": "装修表/做法表出装饰概算；不替代清单结算。触发词：装饰算量、装修、做法表。",
   "platforms": [
     "macos",
     "windows",

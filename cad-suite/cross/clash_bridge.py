@@ -15,7 +15,7 @@ cad-suite 侧只做定位与加载。行为一致性由 cross/tests/test_cross_p
 --------
 ① 环境变量 CAD_CLASH_CHECK_HOME（指向其 scripts 目录或其根目录）
 ② 包内 modules/cad-clash-check/scripts（发布时若嵌套进 cad-suite）
-③ 与 cad-suite 同级的 cad-clash-check（<workbuddy-skills-root>、<skills-root> …）
+③ 与 cad-suite 同级的 cad-clash-check（WorkBuddy / Codex / Claude 等技能安装目录）
 ④ 已知本地发布仓库 ~/Documents/GitHub/lis-cad-skills/cad-clash-check
 
 找不到就抛错，不静默降级 —— 静默降级正是两份实现漂移的根因。
@@ -29,6 +29,8 @@ from pathlib import Path
 
 _HERE = Path(__file__).resolve().parent
 _SUITE_ROOT = _HERE.parent
+sys.path.insert(0, str(_SUITE_ROOT / "scripts"))
+import skill_locator as sl  # noqa: E402
 
 ENGINE_SYMBOLS = ("CrossEngine", "Member", "CompareResult", "norm_grid",
                   "GRID_NORM", "AX_NUM_RE")
@@ -37,27 +39,11 @@ ADAPT_SYMBOLS = ("adapt", "_nearest_axis", "_bucket", "_floor_of", "_bbox_of",
 
 
 def _candidate_dirs() -> list[Path]:
-    """候选的 cad-clash-check scripts 目录，按优先级。"""
+    """候选的 cad-clash-check scripts 目录，按统一路径解析器顺序。"""
+    roots = sl.candidate_skill_dirs("cad-clash-check", suite_dir=_SUITE_ROOT)
     cands: list[Path] = []
-
-    env = os.environ.get("CAD_CLASH_CHECK_HOME", "").strip()
-    if env:
-        p = Path(env).expanduser()
-        cands += [p / "scripts", p]
-
-    # 包内嵌套（发布时若把 clash-check 一并打进 modules/）
-    cands.append(_SUITE_ROOT / "modules" / "cad-clash-check" / "scripts")
-
-    # 与 cad-suite 同级安装（各 skills 根目录）
-    for skills_root in (_SUITE_ROOT.parent,
-                        Path.home() / ".workbuddy" / "skills",
-                        Path.home() / ".codex" / "skills",
-                        Path.home() / "Documents" / "GitHub" / "lis-cad-skills"):
-        cands.append(skills_root / "cad-clash-check" / "scripts")
-
-    # 发布仓库直挂
-    cands.append(Path.home() / "Documents" / "GitHub" / "lis-cad-skills"
-                 / "cad-clash-check" / "scripts")
+    for root in roots:
+        cands.extend((root / "scripts", root))
     return cands
 
 
@@ -82,7 +68,7 @@ def require_clash_scripts() -> Path:
             "cad-suite/cross 自 0.2.4 起只做转发，实现已收敛到 cad-clash-check，"
             "不再保留副本，以免两份实现漂移。\n"
             "请安装 cad-clash-check，或设置环境变量指向它：\n"
-            "    export CAD_CLASH_CHECK_HOME=<workbuddy-skills-root>/cad-clash-check\n"
+            "    export CAD_CLASH_CHECK_HOME=~/.skillhub/skills/@namespace/cad-clash-check\n"
             f"已探测：{', '.join(str(c) for c in _candidate_dirs()[:6])} …"
         )
     return d

@@ -1,67 +1,63 @@
-# CAD Suite Review Pipeline
+# cad-suite · CAD workflow orchestrator
 
-> cad-suite v0.3.1 - evidence-backed routing and review pipeline. 中文版见 [README.md](README.md).
+> Chinese: [README.md](README.md)
 
-## What it is
+`cad-suite` connects twelve CAD skills into one auditable flow:
 
-Routes drawings, parsed contracts, downstream specialties, aggregation and cross-discipline review into one evidence-backed local pipeline. It preserves source hashes, coordinates, confidence tiers and degradation states, and never upgrades candidates into final quantities.
+`drawing evidence -> cad-contract/v1 -> relation/aggregation -> clash review -> specialty quantity take-off -> report`.
 
-## Standard data-extraction layer
+The suite does not copy domain algorithms. Each source skill stays independently installable and upgradeable.
 
-Canonical positioning: **CAD Drawing Data Extraction: Tables, Points, Coordinates, Notes and Evidence**. Turn CAD drawings into structured, evidence-backed data instead of just viewing them.
+## Local or cloud
 
-### Three standard templates
+- **Local/free:** process drawings only on the local machine or NAS. Use this path for company, client, and construction data.
+- **Cloud pay-per-run:** `probe` sends only filename, size, and SHA-256; `complete` uploads the file and the server verifies that hash. The default endpoint is `https://43-132-217-234.sslip.io`. Price is CNY 0.5 per run, as returned by the HTTP 402 bill.
+- Every output is `final_quantity=false`: a candidate or estimate draft, never a settlement quantity.
 
-**A - Structured drawing notes**
+## Install order
 
-```text
-Extract material requirements, waterproofing level, fire-rating requirements and referenced standards from the drawing notes. Return a table and JSON with source evidence.
+```bash
+python3 scripts/check_install.py          # PARTIAL is valid when modules are not installed yet
+python3 scripts/check_install.py --strict # must be READY before release acceptance
 ```
 
-| Item | Content | Source text | Drawing | Coordinate |
-|---|---|---|---|---|
+The release package contains the orchestration layer only. External modules may live in a plain skill directory, a SkillHub namespace directory such as `@user/cad-file-reader`, or any `SKILLS_HOME` root. See [references/module-install.md](references/module-install.md).
 
-**B - Equipment / component table extraction**
+Core modules: `cad-file-reader`, five specialty quantity skills, `tufang-suanliang`, `lis-skill-bus`, and `cad-clash-check`. Optional: `cad-block-explode` and `industrial-drawing-reader`.
 
-```text
-Extract the equipment or component table from this drawing. Output name, specification, quantity, floor/zone, source drawing, layer and evidence coordinate.
+## Quick local run
+
+```bash
+python3 scripts/make_sample_dxf.py --out /tmp/cad-suite-sample.dxf
+python3 scripts/suite_run.py \
+  --inputs /tmp/cad-suite-sample.dxf \
+  --out-dir /tmp/cad-suite-out \
+  --drawing-unit mm
 ```
 
-| Name | Specification | Quantity | Floor / Zone | Drawing | Layer | Coordinate |
-|---|---|---|---|---|---|---|
+Use `--targets ...` for specialty dispatch, `--prebuilt ...` to reuse existing detail JSON, and `--drawing-unit` whenever the drawing does not declare `$INSUNITS`.
 
-**C - Area and point extraction**
+## Paid request flow
 
-```text
-Extract room names, area candidates, region boundaries and point coordinates. Return both a table and JSON.
+```bash
+node scripts/pay-driver.mjs probe --file synthetic.dxf
+node scripts/pay-driver.mjs pay --order <out_trade_no>
+node scripts/pay-driver.mjs complete --file synthetic.dxf --proof '<payment_proof>'
+node scripts/pay-driver.mjs ack --order <out_trade_no>
 ```
 
-| Name | Type | Area / Length | Boundary / Point | Drawing | Layer | Coordinate |
-|---|---|---|---|---|---|---|
+`complete` requires `--proof`, and the uploaded file must match the SHA-256 bound during `probe`. Retry with the same file and proof; a repeated order is not charged twice. See [references/pay-protocol.md](references/pay-protocol.md).
 
-### Output contract
+## Outputs
 
-1. **Summary** - one sentence covering what was extracted, its scope and confidence level.
-2. **Data table** - a Markdown/CSV/Excel-friendly table for direct review.
-3. **Evidence** - drawing name, layer, coordinate, original text, block name and geometry source.
-4. **JSON** - machine-readable output with stable fields for downstream processing.
+Start with `SUITE-REPORT.md` and `run-summary.json`. The machine contract is `contracts/*.contract.json`; quantity dispatch is in `qty-handoff.json`; cross-drawing summaries are in `aggregate.json` and `relation.json`.
 
-```json
-{
-  "task": "extract_data",
-  "drawing": "",
-  "scope": "",
-  "items": [],
-  "evidence": [],
-  "confidence": 0,
-  "warnings": []
-}
-```
+See [references/examples.md](references/examples.md), [FAQ](references/faq.md), and [boundaries](references/boundaries.md).
 
-## Privacy
+## Safety boundaries
 
-Drawing bytes, parsed contracts and reports stay local. No cloud upload.
-
-## License
-
-CC-BY-NC-SA-4.0
+- Local mode never uploads drawings.
+- Cloud mode only handles files the user explicitly allows to upload; company drawings and construction records are forbidden.
+- Missing values are reported as `unknown`, `degraded`, or `unavailable`; they are never invented.
+- Review candidates are not promoted to confirmed evidence.
+- Outputs are not quantities for settlement, fabrication, or formal pricing.

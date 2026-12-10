@@ -1,5 +1,37 @@
 # Changelog
 
+## v0.4.41 - 2026-11-30
+- 同步 manifest 版本与实际文件；修复平台轻量包自测缺失。
+
+## 0.4.39 (2026-11-18) — 底座修复同步
+
+- contract_guard.py 全族统一到 shizheng v1.1.1 版：空 coordinate_unit 误入非 mm 分支修复；
+  新增 `hash_chain_status` 机器可读状态（verified/unverified_no_embedded_hash/require_hash_off）；
+  新增 `--strict-hash`（require_hash=True 且缺内嵌哈希时硬失败 exit 2），默认行为不变。
+- 经 sync_base.py 同步，5 文件×6 skill 一致校验 PASS，self-test 6/6。
+
+## 0.4.38 · 2026-11-10 · S9 发布准备：版本收口
+
+- 版本 patch bump；同步套件最低版本。s9 发布准备，未改算量逻辑。
+
+## 0.4.37 · 2026-11-10 · mep_scan 只吃契约 + 入口闸门
+
+- **`mep_scan.py` 删除生产直读**：移除 `scan()`、`expand_block_geometry()` 与 `dev_scan/ezdwg` 生产 import，删除 `--dev-allow-direct`；只允许 `--contract` 消费 `cad-contract/v1`，DWG/DXF/DWT 退出 `23`。
+- **入口闸门 vendored**：新增 `scripts/entry_gate.py`，`mep_plan.py`/`mep_scan.py` 统一 `20/21/22/23/24`；`--check-deps` 缺 reader=`20`、缺 bus=`21`。
+- **`dev_scan.py` 改为停用桩**：不再 import `ezdxf/ezdwg`。
+- **文档修正**：`README.md` 删除 `mep_scan 平面图.dwg` 用法、`index.md` 删除「DWG → 扫描 JSON」，改为契约入口；SKILL.md 新增退出码表与固定提示。
+
+## 0.4.36 · 2026-11-09 · 接入 contract_guard 主门闸
+
+- **主入口闸门**：`mep_plan.py` 先 `guard_contract`；手工契约缺 `--allow-manual` exit 3，`mode=manual` 强制 `final_quantity=false`。`CAD_ALLOW_DIRECT` 环境变量闸替换为隐藏参数 `--dev-allow-direct`，输出强制 `DEV_DIRECT_PARSE`、`formal_ledger_eligible=false`。
+- **兼容 reader 契约**：`_doc_provenance()` 同时识别顶层与 `contract` 对象内的 `contract_version=cad-contract/v1`、`provenance`。
+- **新增**：`--check-deps`、`site_handoff.json`（`specialty=mep`）、`provenance`/`run_manifest` 输出。
+- **manifest 统一**：`requires.skills={cad-file-reader>=0.41.0, lis-skill-bus>=0.1.11}`，`entry_policy=contract-only`。
+
+## 0.4.35 · 2026-11-09 · 常驻注入瘦身
+
+- **description 精简**：技能目录注入的 description 压到 ≤45 字，保留原有触发词与「不做什么」边界；SKILL.md 正文与算法口径未变。
+
 ## 0.4.34 · 2026-11-08 · 技能层瘦身与发布完整性
 
 - **SKILL.md 瘦身**：18,003 B → 9,812 B（-45.5%）。触发词、硬规则、能力边界保留在前置段；低频细则外移到 `references/`、`docs/`、`packs/`，按需加载，算法与业务口径不变。
@@ -141,3 +173,7 @@
 
 ## 0.4.31（2026-10-30）
 - municipal_pipe_length.drawn_lengths：图面线段管径改为读识图层就近挂接的 diameter 字段（cad-file-reader 0.38.8 attach_diameters），按 系统×管径 分组输出；取不到仍记「未标注」。真图（范村管网总图）438.0m 拆出 DN100/DN300/DN50 等规格行。
+
+## 0.4.40（2026-11-18）— 系列蓝色图标
+
+- 挂载系列蓝色图标（与 cad-suite 同一设计语言，SkillHub 图标接口上传）。

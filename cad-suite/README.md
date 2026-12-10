@@ -1,47 +1,146 @@
 # cad-suite · CAD 融合流程
 
-一个入口走完七技能融合链：发现图纸 → 本地识图与契约 → 图纸关系 → 跨图聚合 → 跨专业碰撞校对 → 算量派发 → 统一台账。
+> [English](./README.en.md) | 中文
 
-## 快速开始
+一个入口把十二个 CAD 技能接成 `证据 → cad-contract/v1 → 关系/聚合 → 碰撞 → 专业算量 → 台账`。融合层不复制识图或算量算法；外部模块可以独立安装、升级和定位。
+
+## 选择本地版还是云端版
+
+| 场景 | 选择 | 数据去向 |
+|---|---|---|
+| 公司图纸、施工资料、客户图纸 | 本地免费版 | 只在本机/NAS，不上传 |
+| 可公开的个人样例、需要云端统一运行 | 云端付费版 | `probe` 只上传哈希元数据；`complete` 才上传文件 |
+| 需要结算、翻样、下料、正式报价 | 两条链都不够 | 交专项人工流程复核 |
+
+所有输出固定 `final_quantity=false`，只是候选、估算带或概算底稿。
+
+## 安装顺序
+
+1. 先安装本融合包：`python3 scripts/check_install.py`。
+2. 无模块时显示 `PARTIAL` 且退出 0，说明融合包本身正常，不是坏包。
+3. 按需安装十个核心模块与两个可选扩展。
+4. 最终用 `python3 scripts/check_install.py --strict` 验收，必须 `READY`。
 
 ```bash
-# 1. 给具体图纸
-python3 scripts/suite_run.py --inputs a.dwg b.dwg --out-dir out
-
-# 2. 给扫描根（自动发现挂载盘/压缩包内的图纸）
-python3 scripts/suite_run.py --roots /Volumes/扩展 --out-dir out
-
-# 3. 换了源技能之后刷新 modules
-python3 scripts/resync_modules.py            # 同步
-python3 scripts/resync_modules.py --check    # 只看差异
+python3 scripts/check_install.py
+python3 scripts/check_install.py --strict
 ```
+
+模块定位支持三种真实形态：
+
+```text
+# A. 普通技能目录
+<skills-root>/cad-file-reader
+
+# B. SkillHub 命名空间安装
+<skills-root>/@user_43faedd6/cad-file-reader
+
+# C. 多个根目录
+SKILLS_HOME=/path/a:/path/b python3 scripts/check_install.py --strict
+```
+
+也可用 `CAD_FILE_READER_HOME`、`SKILLBUS_HOME`、`CAD_CLASH_CHECK_HOME` 单独覆盖。融合包不再假设十二模块共用一个父目录。详见 [references/module-install.md](references/module-install.md)。
+
+目标配套版本：
+
+| 模块 | 版本 |
+|---|---:|
+| `cad-file-reader` | 0.62.1 |
+| `tujian-suanliang` | 0.9.47 |
+| `zhuangshi-suanliang` | 0.9.39 |
+| `anzhuang-suanliang` | 0.4.41 |
+| `yuanlin-suanliang` | 0.4.43 |
+| `shizheng-suanliang` | 1.1.3 |
+| `gangjiegou-suanliang` | 0.4.6 |
+| `lis-skill-bus` | 0.1.14 |
+| `cad-clash-check` | 0.3.6 |
+| `tufang-suanliang` | 0.15.2 |
+| `cad-block-explode`（可选） | 0.5.1 |
+| `industrial-drawing-reader`（可选） | 0.1.5 |
+
+## 本地快速开始
+
+先用合成 DXF 验证，不要拿真实项目图做发布测试：
+
+```bash
+python3 scripts/make_sample_dxf.py --out /tmp/cad-suite-sample.dxf
+python3 scripts/suite_run.py \
+  --inputs /tmp/cad-suite-sample.dxf \
+  --out-dir /tmp/cad-suite-out \
+  --drawing-unit mm
+```
+
+多专业派发：
+
+```bash
+python3 scripts/suite_run.py --inputs 图.dwg --out-dir 输出 \
+  --targets tujian-suanliang shizheng-suanliang gangjiegou-suanliang \
+             yuanlin-suanliang anzhuang-suanliang \
+  --drawing-unit mm
+```
+
+- 结构图默认派发土建。
+- 装饰只收房间表 + 做法表 CSV，融合层标 `needs_table`，不代造表。
+- 土方需要原地面测绘点或地勘孔口标高；缺数据只能降级。
+- 图纸读不到 `$INSUNITS` 时必须给 `--drawing-unit`。
+- 已有 `*_detail.json` 时用 `--prebuilt` 复用，不重新解图。
+
+批量入口：
+
+```bash
+python3 scripts/cad_pipeline.py 图纸目录 -o 汇总目录 --recursive --resume
+python3 scripts/cad_pipeline.py 图纸目录 -o 汇总目录 --with-clash
+```
+
+## 云端付费调用
+
+`probe` 只发送文件名、大小和 SHA-256，`complete` 才上传用户指定的文件。默认服务端是 IP + `sslip.io` 泛域名，介意归属时只用本地版。
+
+```bash
+node scripts/pay-driver.mjs probe --file synthetic.dxf
+node scripts/pay-driver.mjs pay --order <out_trade_no>
+node scripts/pay-driver.mjs complete --file synthetic.dxf --proof '<payment_proof>'
+node scripts/pay-driver.mjs ack --order <out_trade_no>
+```
+
+`complete` 必须带 `--proof`，且文件需与 `probe` 指纹一致。付款后原请求重试，同一订单不重复扣费。协议细节见 [references/pay-protocol.md](references/pay-protocol.md)。
 
 ## 产物
 
 | 文件 | 内容 |
 |---|---|
-| `SUITE-REPORT.md` | 先看这个：阶段状态、降级项、钢筋型号表、构件规格表、契约三档 |
-| `aggregate.md` / `.csv` / `.json` | 楼层×构件规格、钢筋型号、楼层×直径交叉表 |
-| `relation.md` / `.json` | 单体聚类、楼层序列与缺口、专业、同层配对建议 |
-| `compare-plan.json` | 跨专业对照计划；缺建筑图时如实列缺 |
-| `qty-handoff.json` | 算量交接单（不是工程量） |
-| `run-summary.json` | 机器可读的阶段状态 |
+| `SUITE-REPORT.md` | 阶段状态、降级项、复核清单 |
+| `run-summary.json` | 机器可读状态，适合 CI/验收 |
+| `contracts/*.contract.json` | `cad-contract/v1`，下游算量唯一输入 |
+| `relation.json/.md` | 单体、楼层序列、专业、配对、缺图 |
+| `aggregate.json/.md/.csv` | 跨图楼层、规格、钢筋分布 |
+| `compare-plan.json` | 配对与轴网核对，不等于构件级碰撞 |
+| `qty-handoff.json` | 土建与其它专业派发结果 |
+| `pipeline.json` / `一本账.md` | 批量入口台账 |
 
-## 结构
+完整 JSON 字段样例见 [references/examples.md](references/examples.md)。
 
-```
-cad-suite/
-├── SKILL.md              技能说明（触发词、七阶段、边界）
-├── scripts/suite_run.py  流程调度（不含业务算法）
-├── scripts/resync_modules.py
-├── modules/              7 个技能的原样副本
-└── references/           能力矩阵 / 红线与已知缺陷 / 阶段契约
-```
+## 状态与退出码
 
-## 注意
+| 状态/退出码 | 含义 |
+|---|---|
+| `PARTIAL` / 0 | 融合层正常，模块未装齐；默认可继续安装 |
+| `INCOMPLETE` / 1 | 已开始安装但缺核心模块，或包/模块有硬错误 |
+| `READY` / 0 | 十二模块齐全，版本门槛与自检通过 |
+| `20` | 缺 `cad-file-reader` 或版本过低 |
+| `21` | 缺 `lis-skill-bus` 或版本过低 |
+| `22` | 契约无效/缺来源/哈希/单位 |
+| `23` | 算量入口收到 DWG/DXF/DWT，应改为传契约 |
+| `24` | 证据不足或手工来源未放行 |
 
-- `modules/` 是原样副本（含 cad-file-reader 的 vendor，约 54MB）。发布包应改为 vendor 自举，
-  不要分发二进制。
-- 所有输出 `final_quantity=false`，**不是工程量**。
-- 已知缺陷见 `references/boundaries.md`：部分 DWG 解析失败、部分文件图层名解不出（用 `#句柄` 标注）、
-  牌号常为 unknown。**不要用版本号承诺"能读"。**
+融合层把失败写进 `degraded` / `unavailable` / `skipped`，不写成 `ok`。详见 [references/stage-contract.md](references/stage-contract.md)。
+
+## 边界
+
+- 识图结果不是工程量；算量结果是估算带/概算底稿。
+- 2D 轴网/构件对照不是 BIM 碰撞检测。
+- `probe` 只上传文件名、大小和 SHA-256；`complete` 才上传整份图纸，且服务端会复核哈希。
+- 默认公网入口与域名归属可能触发安全扫描 `suspicious`。
+- 未完成真实大图回归；发布前只使用合成 DXF 和脱敏样例。
+
+更多内容：[FAQ](references/faq.md) · [能力矩阵](references/capability-matrix.md) · [已知缺陷](references/boundaries.md) · [变更记录](CHANGELOG.md)

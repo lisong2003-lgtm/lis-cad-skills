@@ -1,6 +1,13 @@
 # Local CAD Reader & Evidence Extractor
 
-> cad-file-reader (cad-file-reader) v0.38.2 · overseas-friendly lightweight layer. 中文版见 [README.md](README.md).
+> cad-file-reader v0.62.1 · overseas-friendly lightweight layer. 中文版见 [README.md](README.md).
+
+## New in 0.60: pre-read gate for TCH (Tangent) drawings
+`cad_tch drawing --gate` answers three questions in tens of milliseconds without converting or touching the file: **is this a TCH drawing, what gets lost if read directly, and what to do next** (exit `4` = TCH, `0` = plain).
+
+The verdict is tiered instead of always demanding T3: a site plan whose TCH objects are 99% annotations needs only a DXF pass to recover elevations and coordinates; a floor plan with 73% wall/door/column objects does need T3. When T3 is required, `--env` reads the local install list (~1 ms) and names the exact menu on whatever the user actually has — Tangent, GstarCAD, CAD Kuaikan — while explicitly marking AutoCAD and ODA as **unable to convert** TCH.
+
+Hard boundary: when the display cache is empty the geometry is simply not in the file. Across 26 real drawings, zero carried a cache — no format change or custom interpreter can recover it. Component-level quantity take-off requires T3 from the drawing producer.
 
 ## What it is
 A local AutoCAD reader that extracts DWG/DXF/DWT and PDF content from construction drawings without needing AutoCAD. It reads layers, text, blocks, title frames, geometry, and landscape legend candidates, and returns them with source evidence, coordinates and review flags.
@@ -24,16 +31,16 @@ python3 scripts/cad_scan.py drawing.dwg --format json -o drawing.scan
 - All platform packages serve the same canonical logic; platform copies never change the canonical code.
 
 ## Dependencies
-Python 3; supported DWG parsing uses public PyPI packages (ezdwg/ezdxf/fonttools/pyparsing/numpy) that `scripts/ensure_runtime.sh` installs on first run (SHA-256 verified when fetched via GitHub Release). PDF paths use local OCR/vector extraction. `bash scripts/deps_check.sh --minimal` shows what is missing.
+Python 3; supported DWG parsing uses public PyPI packages (ezdwg/ezdxf/fonttools/pyparsing/numpy) that are installed automatically on first run (SHA-256 verified when fetched via GitHub Release); set `CAD_AUTO_SETUP=0` to disable. Manual install: `python3 scripts/run_cad.py install_vendor`, or `scripts\install_vendor.cmd` on Windows. PDF paths use local OCR/vector extraction. `python3 scripts/run_cad.py deps_check --minimal` shows what is missing.
 
 ## Privacy
-Fully local; drawing bytes never leave your machine. No cloud OCR, no uploads.
+Local by default. Drawing bytes are not sent to cloud models, online OCR/conversion, or third parties without your explicit scope, byte count, and consent.
 
-## Contract flow & ODA fallback (verified locally 2026-10-31)
+## Contract flow & ODA fallback
 
 - DWG/DXF is parsed **once** by cad-file-reader (`cad_scan`/`cad_contract`) into a `cad-file-reader/v0` contract; quantity/clash skills consume only the contract JSON and do not re-parse the drawing themselves. `CODEX_DIRECT`/`CAD_ALLOW_DIRECT` are not set by default (explicit escape hatch exists for regression/debug only).
-- For the medical-university structure drawings `sample-struct-A.dwg` / `sample-struct-B.dwg` (review versions), the fixed path is: copy a working copy, convert it to DXF with `ODAFileConverter` on the copy only (never overwrite the original), then re-scan the copy DXF with `cad_scan --dwg-dxf-fallback --with-geom`. The converted DXF is a reproduction artifact, not authoritative original-bytes evidence.
-- Verified replay: structure 2# texts=12054 / layers=356 / geometry_segments=37831 / sheets=22; structure 3# texts=13407 / layers=351 / geometry_segments=42002 / sheets=24. Working-copy DWG sha256 matched the originals; only the DXF copy was parsed.
+- For DWG variants that ezdwg/libredwg cannot decode directly, copy the file to a working directory, convert the copy with `ODAFileConverter`, and re-scan the resulting DXF with `cad_scan --dwg-dxf-fallback --with-geom`. Never overwrite the source drawing; the converted DXF is a reproduction artifact, not authoritative original-byte evidence.
+- Compare source and working-copy SHA-256 before and after conversion. Real-drawing regression reports contain only de-identified counts and statuses, outside the release package.
 - All outputs remain candidates with `final_quantity=false`; no final quantity or cost conclusions.
 
 - The skill returns review candidates, not final quantities or legal/engineering sign-off.

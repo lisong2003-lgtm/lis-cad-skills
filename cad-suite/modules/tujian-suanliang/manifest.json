@@ -1,11 +1,15 @@
 {
   "name": "tujian-suanliang",
-  "version": "0.9.40",
+  "version": "0.9.47",
+  "entry_policy": "contract-only",
   "author": "lis",
   "license": "CC-BY-NC-SA-4.0",
   "entry": "SKILL.md",
   "requires": {
-    "skill": "cad-file-reader>=0.28.0 (显式依赖：安装本技能将一并安装/自举)",
+    "skills": {
+      "cad-file-reader": ">=0.41.0",
+      "lis-skill-bus": ">=0.1.11"
+    },
     "python": ">=3.10"
   },
   "scripts": [
@@ -42,6 +46,7 @@
     "scripts/cad_deduction_ledger.sh",
     "scripts/cad_geometry.py",
     "scripts/cad_geometry.sh",
+    "scripts/cad_geometry_math.py",
     "scripts/cad_glb_indicator_scope.py",
     "scripts/cad_glb_indicator_scope.sh",
     "scripts/cad_grade_source.sh",
@@ -73,19 +78,29 @@
     "scripts/cad_structure_model.sh",
     "scripts/cad_wall_edge_closeout.py",
     "scripts/cad_wall_edge_closeout.sh",
+    "scripts/contract_guard.py",
+    "scripts/contract_support.py",
+    "scripts/dev_dxf.py",
     "scripts/ensure_base.sh",
+    "scripts/entry_gate.py",
     "scripts/i18n.py",
     "scripts/lint_cross_platform.py",
     "scripts/pyboot.py",
     "scripts/qty_core.py",
+    "scripts/qty_statesync.py",
+    "scripts/qty_statesync.sh",
+    "scripts/rebar_tonnage.py",
+    "scripts/rebar_tonnage.sh",
     "scripts/run_cad.sh",
     "scripts/run_preflight.sh",
     "scripts/run_qty.sh",
+    "scripts/runtime_env.sh",
     "scripts/self_test.py",
     "scripts/setup.sh",
     "scripts/smoke_utf8_json.py",
     "scripts/steel_tonnage.py",
-    "scripts/steel_tonnage.sh"
+    "scripts/steel_tonnage.sh",
+    "scripts/tests/test_story_from_table.py"
   ],
   "references": [
     "CHANGELOG.md",
@@ -119,7 +134,7 @@
     "adapter": "cad-file-reader/scripts/qto_p1_link.py",
     "boundary": "只登记输入/输出与缺口，不替代本技能算法、口径与复核"
   },
-  "description": "任意结构施工图 → 按楼层/浇筑区快速出混凝土方量与钢筋估算带（净量、含损耗订货量、标号分档、后浇带先浇区与封闭带分账），并接管 cad-file-reader 原梁板柱墙、楼梯、洞口、预制底板、结构模型和混凝土分账流水线；一次解图建索引、后续查询不再解图。输出含常规尺寸/标号规范校核提示，并复用 cad-file-reader 0.25+ 识图、测量候选与规范/图集元数据辅助。计划口径毛量，不替代翻样与结算。",
+  "description": "结构图出混凝土/钢筋估算；不替代翻样结算。触发词：土建算量、混凝土、钢筋。",
   "platforms": [
     "macos",
     "windows",
