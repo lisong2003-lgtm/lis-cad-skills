@@ -30,3 +30,6 @@ state-v2.json
 
 # 本地脱敏扫描豁免表（含敏感词字面，不入公开仓库）
 **/rules/release-sensitive.allow
+
+# 本机依赖目录只用于离线运行，不进入公开仓库
+cad-file-reader/vendor/
