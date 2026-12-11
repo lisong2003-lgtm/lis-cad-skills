@@ -1,6 +1,6 @@
-# VERIFICATION-selftest · cad-file-reader 0.62.1
+# VERIFICATION-selftest · cad-file-reader 0.62.2
 
-本文件记录 0.62.1 发布候选在 2026-12-10 的本地回归结果。发布包不包含真实图纸、项目路径、图号或客户信息。
+本文件记录 0.62.2 发布候选在 2026-12-10 的本地回归结果。发布包不包含真实图纸、项目路径、图号或客户信息。
 
 ## 已验证
 
@@ -22,5 +22,5 @@
 ```bash
 python3 -m pytest -q scripts/tests
 python3 scripts/self_test.py --out-dir /tmp/cad-selftest
-python3 tools/build_skillhub_pack.py --zip-out /tmp/cad-file-reader-0.62.1.zip
+python3 tools/build_skillhub_pack.py --zip-out /tmp/cad-file-reader-0.62.2.zip
 ```

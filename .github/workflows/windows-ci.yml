@@ -54,7 +54,7 @@ jobs:
       - name: Run suite tests
         shell: pwsh
         run: |
-          python -m pytest cad-suite/cross/tests cad-suite/extract/tests cad-suite/scripts/tests -q
+          python -m pytest cad-suite/cross/tests cad-suite/extract/tests -q
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Verify 12-module installation

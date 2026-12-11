@@ -45,7 +45,7 @@ SKILLS_HOME=/path/a:/path/b python3 scripts/check_install.py --strict
 
 | 模块 | 版本 |
 |---|---:|
-| `cad-file-reader` | 0.62.1 |
+| `cad-file-reader` | 0.62.2 |
 | `tujian-suanliang` | 0.9.47 |
 | `zhuangshi-suanliang` | 0.9.39 |
 | `anzhuang-suanliang` | 0.4.41 |
@@ -113,7 +113,7 @@ node scripts/pay-driver.mjs ack --order <out_trade_no>
 
 ## Windows 与生产工具链
 
-- Windows 验证通过 GitHub Actions `windows-latest` 运行合成 DXF、`.cmd` launcher 和跨平台 lint；不使用 Wine，不把公司真图送入 GitHub。
+- Windows CI 已配置 GitHub Actions `windows-latest` 真实 Windows VM，运行合成 DXF、`.cmd` launcher 和跨平台 lint；当前以 Actions 实际 PASS 为准，不使用 Wine，不把公司真图送入 GitHub。
 - 生产服务器已实测 ODAFileConverter 27.11.0.0 与 LibreDWG 0.15 `dwg2dxf`，用一张经授权的真图跑通转换、`cad_scan` 与融合流程。
 - ODA 只完成技术实测，商业 SaaS 授权仍需单独核验。TeighaFileConverter 未安装，不采用来源不明包。
 - 当前域名 `https://43-132-217-234.sslip.io` 可用，但属于泛域名，归属不可核验；正式商业化建议迁自有域名。

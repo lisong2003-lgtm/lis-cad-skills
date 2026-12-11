@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.62.2 · 2026-12-11 · Windows CI 与脱敏路径修复
+
+- `cad_batch.py` 仅在 POSIX 且存在 bash 时走 `run_cad.sh`；Windows 直接走 Python 入口，修复批量识图在 Windows 上调用 bash 导致契约文件缺失。
+- `cad_release_scrub.py` 的绝对路径扫描与打码扩展到 `/media/`、`/mnt/`，测试改用平台中性合成路径，保留正例、反例与幂等校验。
+- Windows 安装脚本的 `ezdwg` 版本与 `requirements.txt` 对齐到 0.17.3，避免安装旧版 0.12.6 后出现图层表解析差异。
+- GitHub Actions `windows-latest` 配置真实 Windows VM 回归；只有 Actions 实际 PASS 才算验证通过。
+
 ## 0.62.1 · 2026-12-10 · 发布包起动器与 Python 3.9 兼容修补
 
 - `scripts/cad_coords.py` 修复 Python 3.9 不支持的 PEP 701 f-string 嵌套，`/usr/bin/python3 -m py_compile` 不再语法失败。

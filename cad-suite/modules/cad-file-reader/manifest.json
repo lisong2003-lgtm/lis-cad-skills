@@ -1,6 +1,6 @@
 {
   "name": "cad-file-reader",
-  "version": "0.62.1",
+  "version": "0.62.2",
   "description": "CAD/DWG/DXF/PDF识图；只识图不算量。触发词：识图、DWG、P&ID。",
   "author": "lis",
   "license": "CC-BY-NC-SA-4.0",

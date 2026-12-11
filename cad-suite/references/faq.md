@@ -44,7 +44,7 @@ node scripts/pay-driver.mjs complete --file synthetic.dxf --proof '<payment_proo
 
 ## Windows 没有真机怎么验证？
 
-使用 GitHub Actions 的 `windows-latest` 真 Windows VM 跑跨平台 launcher、合成 DXF 和融合流程，不用 Wine。公司真图和施工资料不得进入 Actions；真图只在授权本机或经明确授权且脱敏的环境回归。
+使用 GitHub Actions 的 `windows-latest` 真 Windows VM 跑跨平台 launcher、合成 DXF 和融合流程，不用 Wine；当前状态以 Actions 实际 PASS 为准。公司真图和施工资料不得进入 Actions；真图只在授权本机或经明确授权且脱敏的环境回归。
 
 ## 为什么没安装 TeighaFileConverter？
 

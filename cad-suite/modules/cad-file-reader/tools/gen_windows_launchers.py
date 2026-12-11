@@ -138,7 +138,7 @@ if defined VENDOR_OK (
   exit /b 0
 )
 echo [install_vendor] installing ezdwg / ezdxf / fonttools / pyparsing / numpy / typing_extensions ...
-%PYEXE% -m pip install --disable-pip-version-check --no-input --target "%VENDOR%" "ezdwg==0.12.6" "ezdxf==1.4.4" fonttools pyparsing numpy typing_extensions
+%PYEXE% -m pip install --disable-pip-version-check --no-input --target "%VENDOR%" "ezdwg==0.17.3" "ezdxf==1.4.4" fonttools pyparsing numpy typing_extensions
 if errorlevel 1 (
   echo [install_vendor] pip failed. Check network / 64-bit Python 3.9+ / pip upgrade. 1^>^&2
   exit /b 1

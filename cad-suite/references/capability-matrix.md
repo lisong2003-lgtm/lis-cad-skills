@@ -2,7 +2,7 @@
 
 | 模块 | 目标版本 | 核心能力 | 在融合流程里的位置 | 边界 |
 |---|---:|---|---|---|
-| `cad-file-reader` | 0.62.1 | DWG/DXF/DWT/PDF 本机解析；图层、文字、块、图框、几何、20 类专业识图包；`cad-contract/v1` 封装与证据坐标 | s0 发现、s1a 解图、s1b 专业识图、s1c 契约、s2 关系、s3 聚合、s5a 图框 | 只识图，不算量，不造价 |
+| `cad-file-reader` | 0.62.2 | DWG/DXF/DWT/PDF 本机解析；图层、文字、块、图框、几何、20 类专业识图包；`cad-contract/v1` 封装与证据坐标 | s0 发现、s1a 解图、s1b 专业识图、s1c 契约、s2 关系、s3 聚合、s5a 图框 | 只识图，不算量，不造价 |
 | `tujian-suanliang` | 0.9.47 | 混凝土、钢筋估算带、构件校对、扣减与标号分账；入口 `qty_core.py floor <契约>` | s5 土建派发 | 不替代翻样、下料、结算 |
 | `zhuangshi-suanliang` | 0.9.39 | 房间表/做法表映射、洞口扣减、损耗、材料台账；`input_channel=table` | s5b 装饰，CSV 人工准备 | 不吃 DWG 自动造表；不做结构算量 |
 | `anzhuang-suanliang` | 0.4.41 | 安装管线分档、电线芯线、桥架/给排水/喷淋/支吊架概算；`mep_scan --contract → mep_plan` | s5b 安装派发 | 不出金额，不替代结算 |

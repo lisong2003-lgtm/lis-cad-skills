@@ -19,7 +19,7 @@
     "check": "scripts/check_install.py"
   },
   "requires": {
-    "cad-file-reader": ">=0.62.1",
+    "cad-file-reader": ">=0.62.2",
     "lis-skill-bus": ">=0.1.14",
     "cad-clash-check": ">=0.3.6",
     "note": "融合包不携带模块源码。每个模块独立安装；scripts/skill_locator.py 支持普通目录、SkillHub @namespace/slug、SKILLS_HOME 多根目录。"
@@ -223,7 +223,7 @@
     }
   ],
   "source_versions": {
-    "cad-file-reader": "0.62.1",
+    "cad-file-reader": "0.62.2",
     "tujian-suanliang": "0.9.47",
     "zhuangshi-suanliang": "0.9.39",
     "anzhuang-suanliang": "0.4.41",

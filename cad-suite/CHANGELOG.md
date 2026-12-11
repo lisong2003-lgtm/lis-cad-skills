@@ -2,13 +2,14 @@
 
 ## 0.4.10（2026-12-11）— 生产 TTL、临时工作区隔离与工具链实测
 
+- **Windows 修复与 0.62.2**：`cad-file-reader` 修复 `cad_batch.py` 在 Windows 调用 bash 的缺陷，发布脱敏扫描支持 `/media/`、`/mnt/`；安装脚本的 `ezdwg` 版本与依赖声明统一为 0.17.3。GitHub Actions 使用真实 `windows-latest` VM，只有实际 PASS 才记录验证通过。
 - **云端结果短期留存**：新增 `CAD_SUITE_RESULT_TTL_SECONDS`（默认 1800 秒）；到期清空派生报告，保留订单号、金额、币种、资源、交易号、状态及支付/履约时间。过期订单重放返回 `410 RESULT_EXPIRED`，不重复收费、不重跑。
 - **请求级目录隔离**：DWG/DXF 转换、Python 缓存、HOME、MPLCONFIGDIR 等子进程目录全部固定到本次请求工作区；请求结束时清理原始上传、转换件、中间件和报告工作目录。
 - **最小权限加固**：服务端 systemd 单元使用 `UMask=0077`、`PrivateTmp=true`、`ProtectSystem=strict`、`ReadOnlyPaths` 等约束；SQLite 开 `secure_delete`，数据库权限收紧至 600。
 - **准确边界**：上述能力是应用层阅后即焚，不是 SSD 物理擦除、密码学销毁，也不能消除 root、快照、备份或云基础设施层副本。
 - **工具链实测**：生产服务器安装 ODAFileConverter 27.11.0.0 与 LibreDWG 0.15 `dwg2dxf`，均用一张经授权的真图完成 DWG→DXF 技术转换，并串行跑通 `cad_scan` 与 `cad_suite`。ODA 商业 SaaS 授权仍需单独核验；Teigha 不装来源不明包。
-- **依赖门槛**：生产 `ezdwg` 从 0.12.6 升到 0.17.3，满足 `cad-file-reader` 0.62.1 的下限，合成样例与真图回归通过。
-- **Windows 验证**：通过 GitHub Actions `windows-latest` 运行跨平台 launcher、合成 DXF 与融合流程；不使用 Wine，不让公司真图进入 GitHub。只有 Actions 实际 PASS 才记为 Windows VM 验证通过。
+- **依赖门槛**：生产 `ezdwg` 从 0.12.6 升到 0.17.3，满足 `cad-file-reader` 0.62.2 的下限，合成样例与真图回归通过。
+- **Windows 验证**：GitHub Actions `windows-latest` 已配置运行跨平台 launcher、合成 DXF 与融合流程；不使用 Wine，不让公司真图进入 GitHub。当前状态以 Actions 实际 PASS 为准。
 - **域名决策**：暂时继续使用 `https://43-132-217-234.sslip.io`；该地址可用，但属于泛域名，归属不可核验，安全扫描仍可能提示风险。正式商业化后续建议迁自有域名。
 - **修正模块元数据**：`shizheng-suanliang` 的 manifest 从 1.1.1 对齐到 1.1.3。
 
@@ -18,7 +19,7 @@
 
 - **模块定位改为逐模块解析**。新增 `scripts/skill_locator.py`，支持模块专属环境变量、开发包内 `modules/<slug>`、普通技能目录、SkillHub `@namespace/<slug>`、`~/.skillhub/skills` 与多个 `SKILLS_HOME` 根目录。修复 0.4.8 仍假设十二模块共享同一父目录、无法识别 SkillHub 命名空间安装的问题。
 - **安装状态机改为发布态语义**。融合包无模块时默认 `PARTIAL` 且退出 0；`--strict` 才要求十二模块齐全。已开始安装但缺核心模块返回 `INCOMPLETE`，融合包自身损坏退出 2。
-- **同步目标版本**：`cad-file-reader` 0.62.1、`tujian-suanliang` 0.9.47、`zhuangshi-suanliang` 0.9.39、`anzhuang-suanliang` 0.4.41、`yuanlin-suanliang` 0.4.43、`shizheng-suanliang` 1.1.3、`gangjiegou-suanliang` 0.4.6、`lis-skill-bus` 0.1.14、`cad-clash-check` 0.3.6、`tufang-suanliang` 0.15.2、`cad-block-explode` 0.5.1、`industrial-drawing-reader` 0.1.5。
+- **同步目标版本**：`cad-file-reader` 0.62.2、`tujian-suanliang` 0.9.47、`zhuangshi-suanliang` 0.9.39、`anzhuang-suanliang` 0.4.41、`yuanlin-suanliang` 0.4.43、`shizheng-suanliang` 1.1.3、`gangjiegou-suanliang` 0.4.6、`lis-skill-bus` 0.1.14、`cad-clash-check` 0.3.6、`tufang-suanliang` 0.15.2、`cad-block-explode` 0.5.1、`industrial-drawing-reader` 0.1.5。
 - **README 与 SKILL.md 重写为可执行口径**：`complete` 示例补上必需的 `--proof`；无模块 `PARTIAL` 写清；十核心 + 二可选；三种安装目录形态都有示例；新增英文 README、FAQ、JSON 样例、付费协议与模块安装说明。
 - **付费协议硬化**：`probe` 只发文件名、大小与 SHA-256，不传图纸字节；账单绑定文件指纹，`complete` 复核不一致时返回 409 且不做履约确认；同步移除未实现的 202 轮询承诺。
 - **能力矩阵与文档修正**：删除九技能旧口径，统一十二模块；`capability-matrix.md` 的版本列与 manifest 对齐；`boundaries.md` 明确 `probe` 不上传图纸、默认 `sslip.io` 风险、真实大图回归未完成。
