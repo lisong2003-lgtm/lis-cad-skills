@@ -6,7 +6,7 @@
 modules/cad-file-reader/scripts/install_vendor.sh 在用户机上锁版本补齐。
 
 产出：
-  dist/cad-suite/                融合层 + 文档（明确排除 modules/ 与 vendor 二进制）
+  dist/cad-suite/                综合识图层 + 文档（明确排除 modules/ 与 vendor 二进制）
   dist/<module>/ ×12             十二个模块独立轻量包（更新原 slug 用）
 
 校验：dist 内所有文件必须可按 UTF-8 解码（二进制混入即报错）。
@@ -89,7 +89,7 @@ def main() -> int:
         shutil.rmtree(DIST)
     DIST.mkdir(parents=True)
 
-    # 1) cad-suite 融合层（不含 modules 文本；模块各自独立发布/安装）
+    # 1) cad-suite 综合识图层（不含 modules 文本；模块各自独立发布/安装）
     n, s = copy_text_only(SUITE, DIST / "cad-suite")
     print(f"dist/cad-suite: {n} 文本文件，跳过 {s} 个非文本")
 

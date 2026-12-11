@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""CAD 融合流程调度器（cad-suite）。
+"""CAD 综合识图与批量证据调度器（cad-suite）。
 
 一条命令走完 7 个阶段：
     s0 发现图纸 → s1 识图与契约 → s2 图纸关系 → s3 跨图聚合
@@ -36,6 +36,7 @@ from pathlib import Path
 from typing import Any
 
 import qty_dispatch as qd
+import pay_gate as gate
 
 SUITE_DIR = Path(__file__).resolve().parents[1]
 SCHEMA = "cad-suite-run/v1"
@@ -291,7 +292,7 @@ def stage_contract(details: list[Path], out_dir: Path, stages: list[dict[str, An
 
     为什么单列一个阶段：算量五件套自 0.9.42/0.4.36 起是 **contract-only**，收到
     DWG 一律按入口闸门 `23` 停止。契约由 cad-file-reader 自己封装（`qty_dispatch`
-    调用其 `wrap_v1`），融合层只落盘与派发，不自己拼契约结构。
+    调用其 `wrap_v1`），综合识图层只落盘与派发，不自己拼契约结构。
     """
     if not details:
         stage_record(stages, "s1c-contract", "unavailable", "没有 detail 产物，无法生成契约")
@@ -496,7 +497,7 @@ def stage_qty_handoff(aggregate: Path | None, relation: Path | None, out_dir: Pa
     算量技能算错，是入口参数给错了。图框标题只有识图侧知道，所以由 s5 先算。
 
     为什么不算量在这里：土建/装饰/安装/园林各是多步流水线（归并、闭合、去重、
-    扣减、损耗），复制进融合层会立刻分叉。这里只负责把入口参数给对、把结果收回来。
+    扣减、损耗），复制进综合识图层会立刻分叉。这里只负责把入口参数给对、把结果收回来。
     """
     if not aggregate or not aggregate.exists():
         stage_record(stages, "s5-qty", "unavailable", "缺少聚合结果，无法准备算量入口")
@@ -610,7 +611,7 @@ def _run_specialties(targets: list[str], details: list[Path], out_dir: Path,
     for skill_name, spec, label in wanted:
         if spec == "zhuangshi":
             stage_record(stages, f"s5b-{spec}", "skipped",
-                         "装饰算量只收房间/做法表（decor_qty.py --input），融合层不代造表格")
+                         "装饰算量只收房间/做法表（decor_qty.py --input），综合识图层不代造表格")
             runs.append({"skill": skill_name, "specialty": label, "status": "skipped",
                          "needs_table": True})
             continue
@@ -783,7 +784,7 @@ def stage_report(out_dir: Path, stages: list[dict[str, Any]], payloads: dict[str
 # ---------------------------------------------------------------- 主流程
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="CAD 融合流程调度：发现→识图→关系→聚合→对照→算量派发→出表")
+    parser = argparse.ArgumentParser(description="CAD 综合识图与批量证据提取：发现→识图→关系→聚合→对照→算量派发→出表")
     parser.add_argument("--inputs", nargs="*", default=[], help="DWG/DXF 图纸路径")
     parser.add_argument("--roots", nargs="*", default=[], help="s0 扫描根（如挂载盘），不给则跳过发现")
     parser.add_argument("--prebuilt", nargs="*", default=[],
@@ -805,12 +806,42 @@ def main() -> int:
                         choices=["", "mm", "cm", "m", "ft"],
                         help="原图坐标单位；图纸里读不到 $INSUNITS 时必填，否则契约缺 "
                              "coordinate_unit，算量闸门按 4 号错误拒绝")
+    parser.add_argument("--license-ticket", default="",
+                        help="本地收费票据文件；不填读 CAD_SUITE_STATE_DIR/meta.json")
+    parser.add_argument("--no-license-ack", action="store_true",
+                        help="不在成功结束后自动确认履约；仅用于调试，正式用户不要使用")
+    parser.add_argument("--dry-run", action="store_true",
+                        help="只输出本次计费清单与指纹，不执行正式识图、不收费")
     args = parser.parse_args()
 
     out_dir = Path(args.out_dir).resolve()
     out_dir.mkdir(parents=True, exist_ok=True)
     stages: list[dict[str, Any]] = []
     payloads: dict[str, Any] = {}
+
+    gate_inputs = list(args.inputs) + list(args.prebuilt) + list(args.roots)
+    gate_result: dict[str, Any] | None = None
+    if args.dry_run:
+        try:
+            manifest = gate.build_payload(gate_inputs, "recognize") if gate_inputs else {
+                "operation": "recognize", "files": []}
+            print(json.dumps({"dry_run": True, "file_count": len(manifest["files"]),
+                              "fingerprint": gate.fingerprint(manifest["files"]),
+                              "files": manifest["files"],
+                              "licensed": False, "formal_run": False},
+                             ensure_ascii=False, indent=2))
+            return 0
+        except gate.GateError as exc:
+            print(f"预检失败：{exc}", file=sys.stderr)
+            return exc.exit_code
+    if gate_inputs:
+        try:
+            gate_result = gate.require(gate_inputs, args.license_ticket or None, "recognize")
+        except gate.GateError as exc:
+            print(f"收费闸口未通过：{exc}\n"
+                  "先用 node scripts/pay-driver.mjs license-probe --files <图纸或目录> 付款取票。",
+                  file=sys.stderr)
+            return exc.exit_code
 
     try:
         prebuilt = classify_prebuilt(args.prebuilt) if args.prebuilt else {"detail": [], "structural": [], "unknown": []}
@@ -893,6 +924,18 @@ def main() -> int:
         "degraded": [st["stage"] for st in stages if st["status"] in ("degraded", "unavailable", "error")],
     }
     (out_dir / "run-summary.json").write_text(json.dumps(summary, ensure_ascii=False, indent=2), encoding="utf-8")
+    if gate_result is not None and not args.no_license_ack and report is not None:
+        fatal = any(st.get("status") == "error" for st in stages)
+        if not fatal:
+            try:
+                gate.acknowledge(gate_inputs, args.license_ticket or None, "recognize")
+                summary["license_acknowledged"] = True
+            except gate.GateError as exc:
+                summary["license_acknowledged"] = False
+                (out_dir / "run-summary.json").write_text(
+                    json.dumps(summary, ensure_ascii=False, indent=2), encoding="utf-8")
+                print(f"履约确认失败：{exc}", file=sys.stderr)
+                return exc.exit_code
     if args.json:
         print(json.dumps(summary, ensure_ascii=False, indent=2))
     else:

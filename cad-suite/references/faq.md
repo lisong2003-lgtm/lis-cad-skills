@@ -1,8 +1,20 @@
 # FAQ
 
+## SkillHub 下载了 24 次，为什么只有少量收费成功？
+
+下载/安装不是一次正式识图，也不产生订单。只有用户实际发起正式识图、完成付款并履约成功，才会计入 `PAID/FULFILLED`。生产订单库里的 `PENDING_PAYMENT/UNFULFILLED` 是未支付账单，不是收入。下载量、账单数和到账收入是三个不同口径。
+
 ## 下载后 `check_install.py` 显示 PARTIAL，是坏包吗？
 
-不是。融合包不含外部模块，`PARTIAL` 表示融合层正常、模块未装齐。安装至少一个核心模块后若缺核心才可能转为 `INCOMPLETE`。发布验收用 `--strict`。
+不是。发布包不含外部模块，`PARTIAL` 表示综合识图层正常、模块未装齐。安装至少一个核心模块后若缺核心才可能转为 `INCOMPLETE`。发布验收用 `--strict`。
+
+## 下载免费吗？正式使用怎么收费？
+
+下载、安装和安装状态检查免费。正式识图、批量识图、跨图核对、碰撞候选和专业派发按输入图张数收费；本机执行也必须先取得 License 票据，必须有有效付款凭证，不能绕过计费。票据只提交类型、大小和 SHA-256，图纸字节留在本机/NAS。
+
+## 为什么本机正式执行也要收费？
+
+本机只是数据处理位置，不代表正式识图服务免费。收费入口是本机 License 闸口：付款后签发短期票据，`suite_run.py` / `cad_pipeline.py` 校验票据和文件指纹后才执行。它是入口收费闸口，不是 DRM；技术用户修改本地源码仍可能绕过，不能把入口控制说成绝对防破解。
 
 ## 为什么 `complete` 报缺少 `--proof`？
 
@@ -24,11 +36,11 @@ node scripts/pay-driver.mjs complete --file synthetic.dxf --proof '<payment_proo
 
 ## 为什么契约缺 `coordinate_unit`？
 
-图纸未声明 `$INSUNITS`。调用 `suite_run.py` 时显式给 `--drawing-unit mm`（或图上实际单位）。融合层不猜单位。
+图纸未声明 `$INSUNITS`。调用 `suite_run.py` 时显式给 `--drawing-unit mm`（或图上实际单位）。综合识图层不猜单位。
 
 ## 装饰为什么没有自动出结果？
 
-装饰输入是房间表 + 做法表 CSV，不是单张 CAD 图。融合层标 `needs_table` 并跳过；准备好表格后调用装饰模块的 `decor_qty.py --input <csv>`。
+装饰输入是房间表 + 做法表 CSV，不是单张 CAD 图。综合识图层标 `needs_table` 并跳过；准备好表格后调用装饰模块的 `decor_qty.py --input <csv>`。
 
 ## 土方为什么经常 `degraded`？
 
@@ -40,11 +52,11 @@ node scripts/pay-driver.mjs complete --file synthetic.dxf --proof '<payment_proo
 
 ## 云端识图是否“阅后即焚”？
 
-按 0.4.10 实现：原始上传、转换件、中间文件和请求级 HOME/缓存目录在请求结束时删除；派生报告默认保留 30 分钟，到期清空，同单重放返回 `410 RESULT_EXPIRED`。订单号、金额、币种、交易号与时间保留用于财务审计。该能力是应用层删除，不是硬盘物理擦除或密码学销毁，不能消除服务器 root、快照、备份或云基础设施层的可恢复副本。
+0.4.11 云端链路仍按请求创建独立工作区：原始上传、转换件、中间文件和请求级 HOME/缓存目录在请求结束时删除；派生报告默认保留 30 分钟，到期清空，同单重放返回 `410 RESULT_EXPIRED`。订单号、金额、币种、交易号与时间保留用于财务审计。该能力是应用层删除，不是硬盘物理擦除或密码学销毁，不能消除服务器 root、快照、备份或云基础设施层的可恢复副本。本机 License 流程不上传图纸字节。
 
 ## Windows 没有真机怎么验证？
 
-使用 GitHub Actions 的 `windows-latest` 真 Windows VM 跑跨平台 launcher、合成 DXF 和融合流程，不用 Wine；当前状态以 Actions 实际 PASS 为准。公司真图和施工资料不得进入 Actions；真图只在授权本机或经明确授权且脱敏的环境回归。
+使用 GitHub Actions 的 `windows-latest` 真 Windows VM 跑跨平台 launcher、合成 DXF 和综合识图流程，不用 Wine；当前状态以 Actions 实际 PASS 为准。公司真图和施工资料不得进入 Actions；真图只在授权本机或经明确授权且脱敏的环境回归。
 
 ## 为什么没安装 TeighaFileConverter？
 

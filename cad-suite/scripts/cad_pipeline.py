@@ -29,6 +29,7 @@ from pathlib import Path
 
 import qty_dispatch as qd
 import skill_locator as sl
+import pay_gate as gate
 
 DEFAULT_BUDGET = 45.0
 
@@ -282,7 +283,40 @@ def main() -> int:
     ap.add_argument("--budget", type=float, default=DEFAULT_BUDGET, help="单图识图时间预算/秒")
     ap.add_argument("--with-clash", action="store_true", help="附带跨专业碰撞校对（需 cad-clash-check）")
     ap.add_argument("--max", type=int, default=0, help="最多处理 N 张（0=不限），试跑用")
+    ap.add_argument("--license-ticket", default="",
+                    help="本地收费票据文件；不填读 CAD_SUITE_STATE_DIR/meta.json")
+    ap.add_argument("--no-license-ack", action="store_true",
+                    help="不在全部成功后自动确认履约；仅用于调试")
+    ap.add_argument("--dry-run", action="store_true",
+                    help="只输出计费清单与指纹，不执行正式识图、不收费")
     args = ap.parse_args()
+
+    drawings = discover(args.inputs, args.glob, args.recursive)
+    if args.max:
+        drawings = drawings[:args.max]
+    if args.dry_run:
+        try:
+            manifest = gate.build_payload(drawings, "batch") if drawings else {
+                "operation": "batch", "files": []}
+            print(json.dumps({"dry_run": True, "file_count": len(manifest["files"]),
+                              "fingerprint": gate.fingerprint(manifest["files"]),
+                              "files": manifest["files"],
+                              "licensed": False, "formal_run": False},
+                             ensure_ascii=False, indent=2))
+            return 0
+        except gate.GateError as exc:
+            print(f"预检失败：{exc}", file=sys.stderr)
+            return exc.exit_code
+
+    gate_result: dict | None = None
+    if drawings:
+        try:
+            gate_result = gate.require(drawings, args.license_ticket or None, "batch")
+        except gate.GateError as exc:
+            print(f"收费闸口未通过：{exc}\n"
+                  "先用 node scripts/pay-driver.mjs license-probe --files <图纸目录> 付款取票。",
+                  file=sys.stderr)
+            return exc.exit_code
 
     cfr = find_skill("cad-file-reader")
     tujian = find_skill("tujian-suanliang")
@@ -310,9 +344,6 @@ def main() -> int:
         except Exception:
             prev_map = {}
 
-    drawings = discover(args.inputs, args.glob, args.recursive)
-    if args.max:
-        drawings = drawings[:args.max]
     print(f"待处理 {len(drawings)} 个文件")
 
     rows: list[dict] = []
@@ -400,6 +431,17 @@ def main() -> int:
         json.dumps(report, ensure_ascii=False, indent=1), encoding="utf-8")
     (outdir / "一本账.md").write_text(render_md(report), encoding="utf-8")
     state_path.write_text(json.dumps(state, ensure_ascii=False), encoding="utf-8")
+    if gate_result is not None and not args.no_license_ack and not any(
+            r.get("status") == "failed" for r in rows):
+        try:
+            gate.acknowledge(drawings, args.license_ticket or None, "batch")
+            report["license_acknowledged"] = True
+        except gate.GateError as exc:
+            report["license_acknowledged"] = False
+            (outdir / "pipeline.json").write_text(
+                json.dumps(report, ensure_ascii=False, indent=1), encoding="utf-8")
+            print(f"履约确认失败：{exc}", file=sys.stderr)
+            return exc.exit_code
     print(f"完成：{len(rows)} 张（失败 {sum(1 for r in rows if r['status'] == 'failed')}）"
           f"→ {outdir/'一本账.md'}")
     return 0

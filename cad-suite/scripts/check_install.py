@@ -2,13 +2,13 @@
 # -*- coding: utf-8 -*-
 """cad-suite 安装状态检查（READY / PARTIAL / INCOMPLETE）。
 
-cad-suite 的 SkillHub 融合包刻意不携带十二个模块源码。用户先装融合层，再按需
+cad-suite 的 SkillHub 发布包刻意不携带十二个模块源码。用户先装综合识图层，再按需
 安装外部技能；因此“没装模块”不是包损坏，而是合法的 PARTIAL 起始状态。
 
 退出码：
   0 = READY（十二模块齐全），或默认非严格模式下的 PARTIAL（尚无模块/仅缺可选扩展）
   1 = INCOMPLETE（已开始装模块但缺核心，或 --strict 下未装齐十二个）
-  2 = 融合包自身损坏（manifest / extract / 登记脚本）
+  2 = 发布包自身损坏（manifest / extract / 登记脚本）
 """
 from __future__ import annotations
 
@@ -155,12 +155,12 @@ def main(argv: list[str] | None = None) -> int:
     except Exception as exc:  # noqa: BLE001
         print(f"[1] manifest.json FAIL: {exc}")
         return 2
-    print(f"[1] 融合包 manifest OK（v{mf.get('version')}）")
+    print(f"[1] 发布包 manifest OK（v{mf.get('version')}）")
     suite_fails = _check_suite_files(mf)
     if suite_fails:
         for item in suite_fails:
             print("  -", item)
-        print("\n❌ INCOMPLETE：融合包自身登记文件缺失")
+        print("\n❌ INCOMPLETE：发布包自身登记文件缺失")
         return 2
 
     states, diagnostics = _module_state()
@@ -170,7 +170,7 @@ def main(argv: list[str] | None = None) -> int:
     optional_missing = [name for name in OPTIONAL_MODULES if name not in present]
 
     if not present:
-        print("[2] PARTIAL：尚未安装外部模块（融合包本身正常）")
+        print("[2] PARTIAL：尚未安装外部模块（发布包本身正常）")
         _print_install_plan(EXPECTED_MODULES)
     else:
         print(f"[2] 已定位 {len(present)}/{len(EXPECTED_MODULES)} 个模块")
@@ -214,7 +214,7 @@ def main(argv: list[str] | None = None) -> int:
         suite_fails.append("模块文件不完整: " + "；".join(incomplete))
 
     if suite_fails:
-        print("\n❌ INCOMPLETE：融合包或已装模块有硬错误")
+        print("\n❌ INCOMPLETE：发布包或已装模块有硬错误")
         for item in suite_fails:
             print("  -", item)
         return 1
@@ -231,7 +231,7 @@ def main(argv: list[str] | None = None) -> int:
             print("\n❌ INCOMPLETE：--strict 要求十二模块齐全")
             _print_install_plan(EXPECTED_MODULES)
             return 1
-        print("\n⚠️ PARTIAL：融合包正常，外部模块尚未安装（默认不视为失败）")
+        print("\n⚠️ PARTIAL：发布包正常，外部模块尚未安装（默认不视为失败）")
         _print_install_plan(EXPECTED_MODULES)
         return 0
 
@@ -242,7 +242,7 @@ def main(argv: list[str] | None = None) -> int:
         _print_install_plan(missing)
         return 1 if args.strict else 0
 
-    print("\n✅ READY：十二模块齐全、版本门槛与融合包自检通过")
+    print("\n✅ READY：十二模块齐全、版本门槛与发布包自检通过")
     return 0
 
 

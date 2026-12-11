@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.4.11（2026-12-11）— 综合识图命名与按图 License 闸口
+
+- **产品定位重写**：从“融合编排”改为“CAD 综合识图与批量证据提取”，简介突出综合识图、批量识图、跨图聚合、碰撞提示、专业派发和候选台账。
+- **收费叙事修正**：下载/安装免费；正式识图、批量识图、跨图核对、碰撞候选和专业派发按图收费。本机执行仍不上传图纸字节，但必须取得短期 License 票据；云端为可选路径。
+- **新增 `/v1/license`**：License 票据绑定订单、文件指纹、张数和有效期；支持 probe、complete、validate、ack，按图数计费，重复订单不重复扣费。
+- **收费闸口收紧**：`suite_run.py`、`cad_pipeline.py` 无条件要求票据，删除 `CAD_SUITE_TEST_MODE` / `CAD_SUITE_PAYMENT_ALREADY_VERIFIED` 免费旁路；合成回归改走绑定样本指纹的临时本地授权桩，云端则使用服务端内存态短时内部票据。
+- **文档同步**：README、FAQ、边界、协议和能力矩阵统一为“下载免费、正式使用按图收费”，并保留应用层阅后即焚与物理擦除的边界说明。
+- **验证**：suite 单元测试 123 项通过；支付服务自测 27/27 通过；真实子进程回调 `/v1/license` 烟测通过；生产 health 报 0.4.11，license 未付款返回 402/0.50 元、伪造票据返回 410；发布完整性与脱敏扫描通过。下载量不冒充收入。
+
 ## 0.4.10（2026-12-11）— 生产 TTL、临时工作区隔离与工具链实测
 
 - **Windows 修复与 0.62.2**：`cad-file-reader` 修复 `cad_batch.py` 在 Windows 调用 bash 的缺陷，发布脱敏扫描支持 `/media/`、`/mnt/`；安装脚本的 `ezdwg` 版本与依赖声明统一为 0.17.3。GitHub Actions 使用真实 `windows-latest` VM，只有实际 PASS 才记录验证通过。
@@ -9,7 +18,7 @@
 - **准确边界**：上述能力是应用层阅后即焚，不是 SSD 物理擦除、密码学销毁，也不能消除 root、快照、备份或云基础设施层副本。
 - **工具链实测**：生产服务器安装 ODAFileConverter 27.11.0.0 与 LibreDWG 0.15 `dwg2dxf`，均用一张经授权的真图完成 DWG→DXF 技术转换，并串行跑通 `cad_scan` 与 `cad_suite`。ODA 商业 SaaS 授权仍需单独核验；Teigha 不装来源不明包。
 - **依赖门槛**：生产 `ezdwg` 从 0.12.6 升到 0.17.3，满足 `cad-file-reader` 0.62.2 的下限，合成样例与真图回归通过。
-- **Windows 验证**：GitHub Actions `windows-latest` 已配置运行跨平台 launcher、合成 DXF 与融合流程；不使用 Wine，不让公司真图进入 GitHub。当前状态以 Actions 实际 PASS 为准。
+- **Windows 验证**：通过 GitHub Actions `windows-latest` 运行跨平台 launcher、合成 DXF 与综合识图流程；不使用 Wine，不让公司真图进入 GitHub。只有 Actions 实际 PASS 才记为 Windows VM 验证通过。
 - **域名决策**：暂时继续使用 `https://43-132-217-234.sslip.io`；该地址可用，但属于泛域名，归属不可核验，安全扫描仍可能提示风险。正式商业化后续建议迁自有域名。
 - **修正模块元数据**：`shizheng-suanliang` 的 manifest 从 1.1.1 对齐到 1.1.3。
 

@@ -1,11 +1,11 @@
 # 模块安装与定位
 
-cad-suite 发布包含融合层和文档，不携带十二个模块源码。模块必须独立安装。
+cad-suite 发布包含综合识图层和文档，不携带十二个模块源码。模块必须独立安装。
 
 ## 状态机
 
 ```bash
-python3 scripts/check_install.py          # 0 = READY 或 PARTIAL；1 = INCOMPLETE；2 = 融合包损坏
+python3 scripts/check_install.py          # 0 = READY 或 PARTIAL；1 = INCOMPLETE；2 = 发布包损坏
 python3 scripts/check_install.py --strict # 十二模块必须齐全才返回 0
 ```
 
@@ -32,7 +32,7 @@ SKILLS_HOME=/path/to/skills:$HOME/.codex/skills
 十二个模块不需要放在同一个父目录。定位器对每个模块独立执行以下顺序：
 
 1. 模块专属环境变量，例如 `CAD_FILE_READER_HOME`、`SKILLBUS_HOME`、`CAD_CLASH_CHECK_HOME`；
-2. 融合包内的 `modules/<slug>` 开发副本；
+2. 发布包内的 `modules/<slug>` 开发副本；
 3. `SKILLS_HOME` 中逐个列出的根目录；
 4. 当前目录的 `skills/` 与当前目录；
 5. `$SKILLHUB_HOME/skills`、`$WORKBUDDY_HOME/skills`、`$CODEX_HOME/skills`、`$AGENTS_HOME/skills`、`$CLAUDE_HOME/skills`（缺省时按各工具标准用户目录探测）。
@@ -41,7 +41,7 @@ SKILLS_HOME=/path/to/skills:$HOME/.codex/skills
 
 ## 安装建议
 
-- 先装融合层，再装 `cad-file-reader` 和所需算量模块，最后装 `lis-skill-bus` 与 `cad-clash-check`。
+- 先装综合识图层，再装 `cad-file-reader` 和所需算量模块，最后装 `lis-skill-bus` 与 `cad-clash-check`。
 - 只做识图：至少装 `cad-file-reader`。
 - 做土建派发：`cad-file-reader` + `tujian-suanliang` + `lis-skill-bus`。
 - 做碰撞校对：再加 `cad-clash-check`。

@@ -1,15 +1,15 @@
 # lis-cad-skills
 
-建筑工程 CAD 识图、几何证据提取、跨专业复核与算量候选技能集。融合层 `cad-suite` 负责调度，十二个模块分别承担识图、契约缓存、碰撞检查与专业算量。
+建筑工程 CAD 识图、几何证据提取、跨专业复核与算量候选技能集。`cad-suite` 负责综合识图入口、批量调度、契约、聚合与候选台账，十二个模块分别承担识图、缓存、碰撞检查与专业算量。
 
-本仓库默认本地运行、不联网、不上传公司图纸；所有结果都带证据坐标、置信度和复核标记，`final_quantity=false`，不是正式结算量或报价结论。
+本仓库默认本机运行、不上传公司图纸；下载/安装免费，正式识图和批量识图按图取得 License 票据。所有结果都带证据坐标、置信度和复核标记，`final_quantity=false`，不是正式结算量或报价结论。
 
 ## 当前版本
 
 | 技能 | 版本 | 许可 | 用途 |
 |---|---:|---|---|
-| `cad-suite` | 0.4.9 | CC-BY-NC-SA-4.0 | 十二模块融合编排、契约、聚合、碰撞与统一台账 |
-| `cad-file-reader` | 0.62.1 | CC-BY-NC-SA-4.0 | CAD/DWG/DXF/PDF 识图与证据提取 |
+| `cad-suite` | 0.4.11 | CC-BY-NC-SA-4.0 | 综合识图、批量证据提取、跨图聚合、碰撞提示与候选台账 |
+| `cad-file-reader` | 0.62.2 | CC-BY-NC-SA-4.0 | CAD/DWG/DXF/PDF 识图与证据提取 |
 | `cad-clash-check` | 0.3.6 | CC-BY-NC-SA-4.0 | 跨专业 2D 碰撞与属性冲突候选 |
 | `cad-block-explode` | 0.5.1 | CC-BY-NC-SA-4.0 | 按识图契约炸开指定块并输出可编辑副本 |
 | `zhuangshi-suanliang` | 0.9.39 | CC-BY-NC-SA-4.0 | 装饰算量与做法表概算候选 |
@@ -22,12 +22,14 @@
 | `shizheng-suanliang` | 1.1.3 | CC-BY-NC-SA-4.0 | 市政管道延米、井类与道路面积候选 |
 | `industrial-drawing-reader` | 0.1.5 | CC-BY-NC-SA-4.0 | 工业 P&ID、管线拓扑、位号与介质提取 |
 
-> `shizheng-suanliang` 的 `_meta.json` 为 1.1.3，上游 `manifest.json` 仍为 1.1.1；本表按融合层实际采用的 `_meta.json` 版本列出。
+> `shizheng-suanliang` 的 `_meta.json` 为 1.1.3，上游 `manifest.json` 仍为 1.1.1；本表按综合识图层实际采用的 `_meta.json` 版本列出。
 
-## 两种使用方式
+## 下载、执行与收费
 
-- **本地免费链路**：图纸只在本机、挂载盘或 NAS 处理。先安装 `cad-file-reader`、`lis-skill-bus` 和需要的算量模块，再由 `cad-suite` 调度。
-- **云端付费链路**：用户主动选择后可调用 `cad-suite` 的公网入口。`probe` 只发送文件名、大小和 SHA-256；`complete` 才上传图纸字节。默认入口为 `https://43-132-217-234.sslip.io`，单价 0.5 元/次，以 HTTP 402 账单为准。
+- **下载/安装免费**：可先检查安装状态，不执行正式识图。
+- **本机正式识别按图收费**：图纸只在本机、挂载盘或 NAS 处理；`license-probe` 只发送文件类型、大小和 SHA-256，付款后签发短期 License 票据，图纸字节不上传。
+- **云端可选执行**：仅处理用户主动允许上传的文件。`probe` 只发送文件名、大小和 SHA-256；`complete` 才上传图纸字节。默认入口为 `https://43-132-217-234.sslip.io`，单图标准价 0.50 元，以 HTTP 402 账单为准。
+- **免费预检**：`--dry-run` 只生成计费清单和文件指纹，不执行正式识图。
 
 公司图纸、施工资料、客户信息不得上传云端链路，也不得进入发布包。
 
@@ -60,15 +62,15 @@ python3 cad-suite/scripts/check_install.py --strict
 
 状态含义：
 
-- `READY`：十二模块均可定位，可进入融合流程。
-- `PARTIAL`：融合层完整但模块未装齐，是合法起始状态。
-- `INCOMPLETE`：融合包损坏，或已开始安装但缺核心模块。
+- `READY`：十二模块均可定位，可进入正式识图流程。
+- `PARTIAL`：综合识图层完整但模块未装齐，是合法起始状态。
+- `INCOMPLETE`：发布包损坏，或已开始安装但缺核心模块。
 
 ## 快速验证
 
 ```bash
 python3 cad-suite/scripts/make_sample_dxf.py --out /tmp/cad-suite-sample.dxf
-python3 cad-suite/scripts/suite_run.py --inputs /tmp/cad-suite-sample.dxf --out-dir /tmp/cad-suite-out --drawing-unit mm
+python3 cad-suite/scripts/suite_run.py --inputs /tmp/cad-suite-sample.dxf --out-dir /tmp/cad-suite-out --drawing-unit mm --dry-run
 python3 cad-suite/scripts/check_install.py --strict
 ```
 
@@ -93,7 +95,7 @@ python3 cad-suite/scripts/check_install.py --strict
 ## 目录
 
 ```text
-cad-suite/                 融合层
+cad-suite/                 综合识图层
 cad-file-reader/           识图与证据提取
 cad-clash-check/           碰撞校对
 cad-block-explode/         块编辑

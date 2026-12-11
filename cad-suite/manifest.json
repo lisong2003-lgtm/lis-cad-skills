@@ -1,10 +1,11 @@
 {
   "name": "cad-suite",
   "slug": "cad-suite",
-  "displayName": "CAD 融合流程 · 从图纸到提取数据一条链",
-  "version": "0.4.10",
+  "displayName": "CAD 综合识图与批量证据提取",
+  "version": "0.4.11",
   "schema": "cad-suite/manifest-v1",
-  "description": "图纸识图、碰撞与算量融合编排，输出候选台账，不替代结算。",
+  "description": "CAD 综合识图、批量证据提取、跨图聚合、碰撞提示与候选台账，不替代结算。",
+  "summary": "CAD 综合识图、批量图纸证据提取、跨图聚合、碰撞提示、专业派发与候选台账；final_quantity 恒 false。",
   "platform": [
     "macos",
     "linux",
@@ -22,13 +23,14 @@
     "cad-file-reader": ">=0.62.2",
     "lis-skill-bus": ">=0.1.14",
     "cad-clash-check": ">=0.3.6",
-    "note": "融合包不携带模块源码。每个模块独立安装；scripts/skill_locator.py 支持普通目录、SkillHub @namespace/slug、SKILLS_HOME 多根目录。"
+    "note": "发布包不携带模块源码。每个模块独立安装；scripts/skill_locator.py 支持普通目录、SkillHub @namespace/slug、SKILLS_HOME 多根目录。"
   },
   "red_lines": [
-    "本地免费模块：图纸只用本机/挂载盘/NAS，字节不上云；云端付费链路仅处理用户主动提交的图纸",
+    "下载/安装免费；正式识图、批量识图、跨图核对、碰撞候选和专业派发必须取得按图 License 票据",
+    "本机正式执行只发送类型/大小/SHA-256，不上传图纸字节；云端仅处理用户主动允许提交的文件",
     "样本与公司资料不发布、不上传、不入包",
     "十二个源模块内部一字不改（改的是探测、派发与打包）",
-    "算量只吃 cad-contract/v1：融合层不自己解图、不绕过入口闸门",
+    "算量只吃 cad-contract/v1：综合识图层不自己解图、不绕过入口闸门",
     "final_quantity=false：候选+复核清单，不冒充结算量",
     "跨专业校对是 2D 一致性提示，不是 BIM 碰撞检测"
   ],
@@ -56,7 +58,7 @@
     {
       "slug": "zhuangshi-suanliang",
       "package": "external",
-      "role": "装饰算量（表格入口 decor_qty.py --input；融合层不代造房间/做法表）",
+      "role": "装饰算量（表格入口 decor_qty.py --input；综合识图层不代造房间/做法表）",
       "required": [
         "scripts/decor_qty.py"
       ],
@@ -186,6 +188,7 @@
     "scripts/make_sample_dxf.py",
     "scripts/pack_publish.py",
     "scripts/pay-driver.mjs",
+    "scripts/pay_gate.py",
     "cross/clash_bridge.py",
     "cross/adapt.py",
     "cross/engine.py",
@@ -211,9 +214,9 @@
   ],
   "dependencies": {
     "python": ">=3.10（开发运行；Windows 入口以 run_cad.py 自举）",
-    "vendor": "cad-file-reader 首次运行自行安装 ezdxf/ezdwg；融合包不分发 vendor 二进制",
-    "modules": "十二个模块分别安装，不由融合包内嵌；check_install.py 区分 READY/PARTIAL/INCOMPLETE",
-    "pay": "云端付费链路只处理用户主动上传的图纸；本地免费链路不上传"
+    "vendor": "cad-file-reader 首次运行自行安装 ezdxf/ezdwg；发布轻量包不分发 vendor 二进制",
+    "modules": "十二个模块分别安装，不由发布轻量包内嵌；check_install.py 区分 READY/PARTIAL/INCOMPLETE",
+    "pay": "正式执行按图收费；License 票据绑定指纹/张数/有效期，本机不上传图纸字节，云端为可选模式"
   },
   "internal_engines": [
     {
