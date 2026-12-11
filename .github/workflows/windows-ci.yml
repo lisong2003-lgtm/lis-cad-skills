@@ -63,17 +63,31 @@ jobs:
           python cad-suite/scripts/check_install.py --strict
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-      - name: Generate synthetic DXF and run suite
+      - name: Verify local pay gate and generate billing manifest
         shell: pwsh
         run: |
           $sample = Join-Path $env:RUNNER_TEMP "cad-suite-windows.dxf"
-          $out = Join-Path $env:RUNNER_TEMP "cad-suite-windows-out"
+          $manifest = Join-Path $env:RUNNER_TEMP "cad-suite-windows-dry-run.json"
           python cad-suite/scripts/make_sample_dxf.py --out $sample
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          python cad-suite/scripts/suite_run.py --inputs $sample --out-dir $out --drawing-unit mm --json
+
+          # A formal run without a License ticket must fail before recognition.
+          $gateOutput = & python cad-suite/scripts/suite_run.py --inputs $sample --out-dir (Join-Path $env:RUNNER_TEMP "cad-suite-windows-blocked") --drawing-unit mm --json 2>&1
+          $gateExit = $LASTEXITCODE
+          $gateOutput | Write-Host
+          if ($gateExit -eq 0) { throw "pay gate unexpectedly allowed a formal run without a License ticket" }
+          if (($gateOutput -join "`n") -notmatch "收费闸口未通过") { throw "pay gate refusal message missing" }
+
+          # Dry-run is the free, non-executing path and must emit a bound billing manifest.
+          $manifestJson = python cad-suite/scripts/suite_run.py --inputs $sample --out-dir (Join-Path $env:RUNNER_TEMP "cad-suite-windows-dry") --drawing-unit mm --dry-run --json
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          python -c "import json,pathlib,os; p=pathlib.Path(os.environ['RUNNER_TEMP'])/'cad-suite-windows-out'/'run-summary.json'; assert p.is_file(), p; d=json.loads(p.read_text(encoding='utf-8')); print('summary_status=', d.get('status'), 'stages=', len(d.get('stages', [])))"
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $manifestJson | Set-Content -LiteralPath $manifest -Encoding utf8
+          $data = $manifestJson | ConvertFrom-Json
+          if ($data.file_count -ne 1) { throw "expected file_count=1, got $($data.file_count)" }
+          if ($data.formal_run -ne $false) { throw "dry-run must not be a formal run" }
+          if ($data.licensed -ne $false) { throw "dry-run must not claim a License" }
+          if ([string]::IsNullOrWhiteSpace($data.fingerprint)) { throw "dry-run fingerprint missing" }
+          Write-Host "pay_gate=BLOCKED dry_run_file_count=$($data.file_count) fingerprint=$($data.fingerprint)"
 
       - name: Upload Windows report
         if: always()
@@ -81,5 +95,5 @@ jobs:
         with:
           name: cad-suite-windows-report
           path: |
-            ${{ runner.temp }}/cad-suite-windows-out/**
+            ${{ runner.temp }}/cad-suite-windows-dry-run.json
           if-no-files-found: warn
