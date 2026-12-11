@@ -2,7 +2,7 @@
   "name": "cad-suite",
   "slug": "cad-suite",
   "displayName": "CAD 融合流程 · 从图纸到提取数据一条链",
-  "version": "0.4.9",
+  "version": "0.4.10",
   "schema": "cad-suite/manifest-v1",
   "description": "图纸识图、碰撞与算量融合编排，输出候选台账，不替代结算。",
   "platform": [

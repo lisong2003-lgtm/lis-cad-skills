@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.4.10（2026-12-11）— 生产 TTL、临时工作区隔离与工具链实测
+
+- **云端结果短期留存**：新增 `CAD_SUITE_RESULT_TTL_SECONDS`（默认 1800 秒）；到期清空派生报告，保留订单号、金额、币种、资源、交易号、状态及支付/履约时间。过期订单重放返回 `410 RESULT_EXPIRED`，不重复收费、不重跑。
+- **请求级目录隔离**：DWG/DXF 转换、Python 缓存、HOME、MPLCONFIGDIR 等子进程目录全部固定到本次请求工作区；请求结束时清理原始上传、转换件、中间件和报告工作目录。
+- **最小权限加固**：服务端 systemd 单元使用 `UMask=0077`、`PrivateTmp=true`、`ProtectSystem=strict`、`ReadOnlyPaths` 等约束；SQLite 开 `secure_delete`，数据库权限收紧至 600。
+- **准确边界**：上述能力是应用层阅后即焚，不是 SSD 物理擦除、密码学销毁，也不能消除 root、快照、备份或云基础设施层副本。
+- **工具链实测**：生产服务器安装 ODAFileConverter 27.11.0.0 与 LibreDWG 0.15 `dwg2dxf`，均用一张经授权的真图完成 DWG→DXF 技术转换，并串行跑通 `cad_scan` 与 `cad_suite`。ODA 商业 SaaS 授权仍需单独核验；Teigha 不装来源不明包。
+- **依赖门槛**：生产 `ezdwg` 从 0.12.6 升到 0.17.3，满足 `cad-file-reader` 0.62.1 的下限，合成样例与真图回归通过。
+- **Windows 验证**：通过 GitHub Actions `windows-latest` 运行跨平台 launcher、合成 DXF 与融合流程；不使用 Wine，不让公司真图进入 GitHub。只有 Actions 实际 PASS 才记为 Windows VM 验证通过。
+- **域名决策**：暂时继续使用 `https://43-132-217-234.sslip.io`；该地址可用，但属于泛域名，归属不可核验，安全扫描仍可能提示风险。正式商业化后续建议迁自有域名。
+- **修正模块元数据**：`shizheng-suanliang` 的 manifest 从 1.1.1 对齐到 1.1.3。
+
 ## 0.4.9（2026-12-10）— 修复真实安装断链，补齐发布态文档与可验证样例
 
 本版针对线上 0.4.7 的评测反馈和 WorkBuddy 0.4.8 只读复跑结果：

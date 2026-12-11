@@ -1,0 +1,85 @@
+name: Windows CI
+
+on:
+  push:
+    paths:
+      - "cad-suite/**"
+      - "cad-file-reader/**"
+      - "shizheng-suanliang/**"
+      - ".github/workflows/windows-ci.yml"
+  pull_request:
+    paths:
+      - "cad-suite/**"
+      - "cad-file-reader/**"
+      - "shizheng-suanliang/**"
+      - ".github/workflows/windows-ci.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows-synthetic:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    env:
+      PYTHONUTF8: "1"
+      PYTHONIOENCODING: "utf-8"
+      CAD_AUTO_SETUP: "0"
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install dependencies
+        shell: pwsh
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r cad-file-reader/requirements.txt pytest
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Check Windows launchers
+        shell: pwsh
+        run: |
+          python cad-file-reader/tools/gen_windows_launchers.py --check
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python cad-file-reader/scripts/lint_cross_platform.py cad-file-reader/scripts --platform windows
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Run suite tests
+        shell: pwsh
+        run: |
+          python -m pytest cad-suite/cross/tests cad-suite/extract/tests cad-suite/scripts/tests -q
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Verify 12-module installation
+        shell: pwsh
+        run: |
+          python cad-suite/scripts/check_install.py --strict
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Generate synthetic DXF and run suite
+        shell: pwsh
+        run: |
+          $sample = Join-Path $env:RUNNER_TEMP "cad-suite-windows.dxf"
+          $out = Join-Path $env:RUNNER_TEMP "cad-suite-windows-out"
+          python cad-suite/scripts/make_sample_dxf.py --out $sample
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python cad-suite/scripts/suite_run.py --inputs $sample --out-dir $out --drawing-unit mm --json
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -c "import json,pathlib,os; p=pathlib.Path(os.environ['RUNNER_TEMP'])/'cad-suite-windows-out'/'run-summary.json'; assert p.is_file(), p; d=json.loads(p.read_text(encoding='utf-8')); print('summary_status=', d.get('status'), 'stages=', len(d.get('stages', [])))"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Upload Windows report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cad-suite-windows-report
+          path: |
+            ${{ runner.temp }}/cad-suite-windows-out/**
+          if-no-files-found: warn

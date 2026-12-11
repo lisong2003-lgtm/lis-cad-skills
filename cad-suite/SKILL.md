@@ -3,7 +3,7 @@ name: cad-suite
 slug: cad-suite
 displayName: CAD 融合流程 · 图纸证据、碰撞与算量一体化底稿
 summary: "十二模块融合编排：本地识图、cad-contract/v1、跨图聚合、碰撞校对、专业派发与统一台账；final_quantity 恒 false。"
-version: 0.4.9
+version: 0.4.10
 platforms: [macos, windows, linux]
 author: lis
 license: CC-BY-NC-SA-4.0

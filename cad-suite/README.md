@@ -105,6 +105,19 @@ node scripts/pay-driver.mjs ack --order <out_trade_no>
 
 `complete` 必须带 `--proof`，且文件需与 `probe` 指纹一致。付款后原请求重试，同一订单不重复扣费。协议细节见 [references/pay-protocol.md](references/pay-protocol.md)。
 
+## 云端留存与“阅后即焚”
+
+0.4.10 云端链路按请求创建独立工作区。请求结束时删除原始上传、DWG/DXF 转换件、中间文件和报告目录；派生报告默认保留 30 分钟，到期清空，保留金额、币种、资源、交易号和履约时间用于财务审计。过期同单重放返回 `410 RESULT_EXPIRED`，不重复收费、不重跑。
+
+准确边界：这是应用层短暂留存与删除，不是 SSD 物理擦除或密码学销毁；服务器 root、快照、备份和云基础设施层仍可能存在可恢复副本。公司图纸仍应只走本地版。
+
+## Windows 与生产工具链
+
+- Windows 验证通过 GitHub Actions `windows-latest` 运行合成 DXF、`.cmd` launcher 和跨平台 lint；不使用 Wine，不把公司真图送入 GitHub。
+- 生产服务器已实测 ODAFileConverter 27.11.0.0 与 LibreDWG 0.15 `dwg2dxf`，用一张经授权的真图跑通转换、`cad_scan` 与融合流程。
+- ODA 只完成技术实测，商业 SaaS 授权仍需单独核验。TeighaFileConverter 未安装，不采用来源不明包。
+- 当前域名 `https://43-132-217-234.sslip.io` 可用，但属于泛域名，归属不可核验；正式商业化建议迁自有域名。
+
 ## 产物
 
 | 文件 | 内容 |

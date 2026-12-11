@@ -52,8 +52,14 @@ node scripts/pay-driver.mjs probe --file synthetic.dxf
 
 测试必须用本机 mock 或合成 DXF，不连接生产服务，不打印真实 token、密钥或完整凭证。
 
+## 结果留存与 410
+
+- 成功响应包含 `result_expires_at`；默认从履约起保留 30 分钟，可用服务端 `CAD_SUITE_RESULT_TTL_SECONDS` 调整。
+- TTL 到期后 `service_result` 被清空，财务与履约字段保留。同一订单再次提交返回 `410 RESULT_EXPIRED`，不重复扣费、不重跑图纸。
+- 原始上传、转换件和请求工作区在请求结束时删除；该口径不包含服务器快照、备份、root 权限或云基础设施层的物理恢复风险。
+
 ## 已知风险
 
 - 默认入口是 IP + `sslip.io` 泛域名，域名归属不可核验；安全扫描仍可能判 `suspicious`。
 - `probe` 不上传图纸，但 `complete` 会上传整份文件；只有用户明确允许时才使用云端链路。
-- 服务端必须部署 0.4.9 或更高版本；旧服务端不识别哈希 probe。
+- 服务端必须部署 0.4.10 或更高版本；旧服务端不识别结果 TTL 与 `410 RESULT_EXPIRED`。

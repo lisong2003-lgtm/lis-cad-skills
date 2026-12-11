@@ -48,6 +48,14 @@ node scripts/pay-driver.mjs ack --order <out_trade_no>
 
 `complete` requires `--proof`, and the uploaded file must match the SHA-256 bound during `probe`. Retry with the same file and proof; a repeated order is not charged twice. See [references/pay-protocol.md](references/pay-protocol.md).
 
+## Retention and verified tooling
+
+Version 0.4.10 uses per-request workspaces. Uploaded drawings, converted files, intermediate files, and request-local caches are deleted when the request finishes. The derived report is retained for 30 minutes by default and is then cleared; financial audit fields remain. Replaying an expired order returns `410 RESULT_EXPIRED` without charging or rerunning.
+
+This is application-level deletion, not physical SSD erasure or cryptographic destruction. Root access, snapshots, backups, and infrastructure-layer copies are outside that guarantee. Company drawings should remain on the local path.
+
+Windows smoke tests run on GitHub Actions `windows-latest` with synthetic DXF and generated `.cmd` launchers; no Wine and no company drawings. ODAFileConverter 27.11.0.0 and LibreDWG 0.15 `dwg2dxf` were technically tested on a production server with one authorized real drawing. ODA commercial SaaS licensing remains a separate legal gate. TeighaFileConverter is not installed from an untrusted package. The current `sslip.io` endpoint is usable but has ownership-verification risk; a controlled domain is recommended for commercial launch.
+
 ## Outputs
 
 Start with `SUITE-REPORT.md` and `run-summary.json`. The machine contract is `contracts/*.contract.json`; quantity dispatch is in `qty-handoff.json`; cross-drawing summaries are in `aggregate.json` and `relation.json`.
