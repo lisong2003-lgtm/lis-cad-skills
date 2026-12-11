@@ -6,11 +6,11 @@ rem Do not edit by hand - edit scripts/cad_crane_geometry.sh, then regenerate.
 setlocal
 set "SCRIPT_DIR=%~dp0"
 set "PYEXE="
-py -3 -c "import sys" >nul 2>nul
-if not errorlevel 1 set "PYEXE=py -3"
+python -c "import sys" >nul 2>nul
+if not errorlevel 1 set "PYEXE=python"
 if not defined PYEXE (
-  python -c "import sys" >nul 2>nul
-  if not errorlevel 1 set "PYEXE=python"
+  py -3 -c "import sys" >nul 2>nul
+  if not errorlevel 1 set "PYEXE=py -3"
 )
 if not defined PYEXE (
   python3 -c "import sys" >nul 2>nul
